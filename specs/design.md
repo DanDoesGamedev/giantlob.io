@@ -4,7 +4,7 @@
 
 | Status | Size | Players | Stack | Based on |
 |---|---|---|---|---|
-| Do first | evening | 2p hotseat (pass the mouse) | Canvas 2D, hand-rolled arcs, no physics library | Worms, Angry Birds, track-and-field throwing |
+| Active | evening | 2p hotseat (pass the mouse) | Canvas 2D, hand-rolled arcs, no physics library | Worms, Angry Birds, track-and-field throwing |
 
 **Kill if:** a throw doesn't feel good on angle + power alone. Then arm control *is* the game, and that's a physics rabbit hole.
 
@@ -88,15 +88,15 @@ flowchart LR
 
 | Issue | Status |
 |---|---|
-| MVP | Do first |
-| First 6 extra objects | Do first |
-| Object tricks (cows bounce, houses tumble) | Next |
-| Wind + weather rounds | Next |
-| Daily seed leaderboard (localStorage) | Next |
-| Second giant throws at the first's landing spot | Next |
-| Arm control before release | Later (risk: rabbit hole) |
-| Angry Birds mode | Later |
-| Hedgehog Launch mode (upgrade shop) | Later |
+| MVP | Active |
+| First 6 extra objects | Active |
+| Object tricks (cows bounce, houses tumble) | Pending |
+| Wind + weather rounds | Pending |
+| Daily seed leaderboard (localStorage) | Pending |
+| Second giant throws at the first's landing spot | Pending |
+| Arm control before release | Not planned (risk: rabbit hole) |
+| Angry Birds mode | Not planned |
+| Hedgehog Launch mode (upgrade shop) | Not planned |
 
 ## 7. Inspiration
 
