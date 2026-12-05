@@ -24,11 +24,31 @@ test('power meter goes up and down', () => {
   assert.equal(meter(450, 900), 0.5);
 });
 
+test('boat skims: a flat throw skips at least twice', () => {
+  const boat = O.find(o => o.skip_deg);
+  assert.ok(simulate({ angle: 12, power: 1, wind: 0 }, boat, T).bounces >= 2);
+});
+
 test('wool (fall_max) caps sink speed and wants a higher throw than the rock', () => {
   const sheep = O.find(o => o.fall_max), rock = O[0];
   const bestAngle = o => { let b = [0, 0]; for (let a = 0; a < 86; a++) { const d = simulate({ angle: a, power: 1, wind: 0 }, o, T).distance; if (d > b[0]) b = [d, a]; } return b[1]; };
   assert.ok(sheep, 'an object uses fall_max');
   assert.ok(bestAngle(sheep) >= bestAngle(rock) + 5);
+  const fall = simulate({ angle: 60, power: 1, wind: 0 }, sheep, T);
+  let minVy = 0; for (let i = 1; i < fall.path.length; i++) minVy = Math.min(minVy, (fall.path[i][1] - fall.path[i - 1][1]) / T.dt);
+  assert.ok(minVy >= -sheep.fall_max - 1e-6, 'sink speed capped');
+});
+
+test('every object wants a different throw: best start angles at least 5° apart', () => {
+  const angles = O.map(o => { let b = [0, 0]; for (let a = 0; a <= 85; a++) { const d = simulate({ angle: a, power: 1, wind: 0 }, o, T).distance; if (d > b[0]) b = [d, a]; } return [o.id, b[1]]; })
+    .sort((a, b) => a[1] - b[1]);
+  for (let i = 1; i < angles.length; i++) assert.ok(angles[i][1] - angles[i - 1][1] >= 5, `${angles[i - 1][0]} ${angles[i - 1][1]}° vs ${angles[i][0]} ${angles[i][1]}°`);
+});
+
+test('every bought object beats the rock on day 1', () => {
+  const best = o => Math.max(...Array.from({ length: 86 }, (_, a) => simulate({ angle: a, power: 1, wind: 0 }, o, T).distance));
+  const rock = best(O[0]);
+  for (const o of O.slice(1)) assert.ok(best(o) > rock, `${o.id} ${best(o)} vs rock ${rock}`);
 });
 
 test('throwing backwards scores 0', () => {

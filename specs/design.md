@@ -4,7 +4,7 @@
 
 | Status | Size | Players | Stack | Based on |
 |---|---|---|---|---|
-| Active | evening | 1p, meta progression | Canvas 2D + DOM UI, hand-rolled arcs, no physics library | Learn to Fly / Hedgehog Launch (horizontal), Worms aim UI |
+| Live | evening | 1p, meta progression | Canvas 2D + DOM UI, hand-rolled arcs, no physics library | Learn to Fly / Hedgehog Launch (horizontal), Worms aim UI |
 
 > **Pivot (2026-12-05):** single-player launcher with an upgrade shop replaced 2p hotseat. Hotseat moves to the roadmap. See `decisions.md`.
 
@@ -54,7 +54,7 @@ flowchart LR
 
 | File | One row is | Key fields |
 |---|---|---|
-| `data/objects.json` | a throwable | `id`, `name`, `cost`, `launch`, `drag`, `g_mult`, `bounce`, `skid`, `slide_friction`, `spin`, `size`, `sprite`, `color`, `hint`, optional `fall_max` (wool/sail: max sink speed) |
+| `data/objects.json` | a throwable | `id`, `name`, `cost`, `launch`, `drag`, `g_mult`, `bounce`, `skid`, `slide_friction`, `spin`, `size`, `sprite`, `color`, `hint`; optional traits `fall_max`, `steep_keep`, `skip_deg`/`skip_keep`/`skip_bounce` |
 | `data/upgrades.json` | a shop upgrade | `id`, `name`, `desc`, `stat` (`power_mult`, `meter_mult`, `friction_mult`, `bounce_add`, `wind_bias`), `values[]` (per level), `costs[]` (one fewer) |
 | `data/landmarks.json` | a place on the ground | `id`, `name`, `at` (m), `bonus`, `shape`, `color`, `goal` |
 | `data/weather.json` | a day condition (later) | `id`, `wind_range`, `g_mult`, `drag_mult` |
@@ -66,6 +66,20 @@ flowchart LR
 ```
 
 Sprites and landmark shapes are **flat shapes** keyed by name in `game.js` (`SPRITES`, `SHAPES`). A new object or landmark is a data row that reuses one. No animation.
+
+### Object traits (one each, so every object wants a different throw)
+
+| Object | Trait | Best start angle |
+|---|---|---|
+| Boat | **Skims**: `skip_deg`, `skip_keep`, `skip_bounce` (skips off shallow hits) | 14° |
+| Tree | **Spear**: low drag, high `skid`, low `slide_friction` | 19° |
+| Peasant | **Flails**: fast launch, high drag, wind-sensitive | 28° |
+| Cow | **Bouncy**: high `bounce`, keeps speed on low hits | 33° |
+| Rock | **Dense**: no tricks | 38° |
+| House | **Tumbles**: `steep_keep` (keeps speed on steep landings) | 43° |
+| Sheep | **Woolly**: `fall_max` (capped sink speed) | 48° |
+
+Tests enforce: best angles ≥5° apart, and every bought object beats the rock on day 1. Tuned by grid search on start angle, start distance and maxed distance.
 
 ### Tunables (`data/tunables.json`)
 
@@ -101,7 +115,7 @@ flowchart LR
 | Issue | Status |
 |---|---|
 | MVP (single-player + shop) | Done 2026-12-05 |
-| First 6 extra objects | Next: also spread the best angles apart (most sit near 40°) |
+| First 6 extra objects | Sheep done; angles now spread 14-48° (each new object needs a free 5° slot or a new trait) |
 | Object tricks (cows bounce, houses tumble) | Pending |
 | Wind + weather rounds | Pending (wind is weak at current drag; weather can fix that) |
 | In-flight nudge (one tap boost or flap) | Idea: the lever these games use to stay interesting |

@@ -17,3 +17,7 @@ Newest at the bottom. Never edit an old entry; add a new one that supersedes it.
 | 2026-12-05 | Flight replay 1.6× → 3× (fast-forward 5× → 4×, camera snappier) | Dan: flights felt slow. To be tested | |
 | 2026-12-05 | Sheep added with a new optional `fall_max` field (capped sink speed). Best angle 46° vs 40-42° for the rest; wind moves it ±8% | Drag and bounce alone pull every object to ~40°; a sink cap is the smallest change that makes a high-throw object | |
 | 2026-12-05 | 2p hotseat is a future feature, tracked in its own issue; #2 closed as delivered single-player | Dan | |
+| 2026-12-05 | **Distinct objects:** each has one trait (skims / spear / flails / bouncy / dense / tumbles / woolly); best start angles 14, 19, 28, 33, 38, 43, 48°. New optional fields `skip_deg`, `skip_keep`, `skip_bounce`, `steep_keep` | Dan: objects felt the same. Drag and bounce alone pull every object to ~40° | Sheep entry above (angle 46°) |
+| 2026-12-05 | Prices re-ordered by day-1 distance: tree 60, cow 200, sheep 350, peasant 500, boat 1000, house 2200; rock now ~178 m on day 1 | Every purchase must beat the rock straight away (test) | |
+| 2026-12-05 | Balance flag: when maxed, sheep (~1.9 km) and house (~1.8 km) out-throw the rest; the sea (1,250 m) needs about mid-to-high upgrades | Accepted for playtest | |
+| 2026-12-05 | `status: live` with a `shots` block (keyboard throw: Space held 800 ms; 3 frames 700 ms apart, canvas clip) | CLAUDE.md: live games need shots | |

@@ -61,10 +61,17 @@ export function simulate({ angle, power, wind }, obj, T, m = NO_MODS) {
         if (landX === null) landX = x;
         // Hitting the ground costs horizontal speed. Shallow hits keep the object's
         // `skid` share; steep hits (45°+) keep only impact_keep_steep.
-        const steep = Math.min(1, -vy / (Math.abs(vx) + 1e-6));
-        vx *= obj.skid + (T.impact_keep_steep - obj.skid) * steep;
-        if (-vy * bounce > T.bounce_min_speed) { vy = -vy * bounce; bounces++; }
-        else { vy = 0; sliding = true; }
+        const impactDeg = (Math.atan2(-vy, Math.abs(vx)) * 180) / Math.PI;
+        // Optional traits (absent = off): `skip_deg` skims off shallow hits like a stone on water;
+        // `steep_keep` overrides how much speed a steep hit keeps (tumblers roll on).
+        if (obj.skip_deg && impactDeg < obj.skip_deg && -vy * obj.skip_bounce > T.bounce_min_speed) {
+          vx *= obj.skip_keep; vy = -vy * obj.skip_bounce; bounces++;
+        } else {
+          const steep = Math.min(1, impactDeg / 45);
+          vx *= obj.skid + ((obj.steep_keep ?? T.impact_keep_steep) - obj.skid) * steep;
+          if (-vy * bounce > T.bounce_min_speed) { vy = -vy * bounce; bounces++; }
+          else { vy = 0; sliding = true; }
+        }
       }
     } else {
       const dv = T.gravity * friction * dt;
