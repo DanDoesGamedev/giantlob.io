@@ -21,3 +21,4 @@ Newest at the bottom. Never edit an old entry; add a new one that supersedes it.
 | 2026-12-05 | Prices re-ordered by day-1 distance: tree 60, cow 200, sheep 350, peasant 500, boat 1000, house 2200; rock now ~178 m on day 1 | Every purchase must beat the rock straight away (test) | |
 | 2026-12-05 | Balance flag: when maxed, sheep (~1.9 km) and house (~1.8 km) out-throw the rest; the sea (1,250 m) needs about mid-to-high upgrades | Accepted for playtest | |
 | 2026-12-05 | `status: live` with a `shots` block (keyboard throw: Space held 800 ms; 3 frames 700 ms apart, canvas clip) | CLAUDE.md: live games need shots | |
+| 2026-12-05 | `version: "1.0"` in `ddgd.json`; hub `/ddgd-version.js` shows tiny "Title v1.0" bottom-right while playing. Checked at 1440×900 and 390×844 touch: no sideways scroll, no overlap | Dan: version every game. Rule: live 1.0, wip/with repo 0.2, other 0.1 | |
