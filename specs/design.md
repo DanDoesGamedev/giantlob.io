@@ -1,10 +1,12 @@
 # Giant Lob — Design
 
-> **One line:** You're a giant. Grab whatever's lying around (cow, house, tree, boat) and throw it further than the other giant. Every object flies differently.
+> **One line:** You're a giant. Throw whatever's lying around (rock, cow, house, boat) as far as you can, spend the coins on bigger arms, and reach the sea. Every object flies differently.
 
 | Status | Size | Players | Stack | Based on |
 |---|---|---|---|---|
-| Active | evening | 2p hotseat (pass the mouse) | Canvas 2D, hand-rolled arcs, no physics library | Worms, Angry Birds, track-and-field throwing |
+| Active | evening | 1p, meta progression | Canvas 2D + DOM UI, hand-rolled arcs, no physics library | Learn to Fly / Hedgehog Launch (horizontal), Worms aim UI |
+
+> **Pivot (2026-12-05):** single-player launcher with an upgrade shop replaced 2p hotseat. Hotseat moves to the roadmap. See `decisions.md`.
 
 **Kill if:** a throw doesn't feel good on angle + power alone. Then arm control *is* the game, and that's a physics rabbit hole.
 
@@ -14,31 +16,34 @@
 
 ```mermaid
 flowchart LR
-  O[Random object dealt] --> A[Drag to aim]
+  O[Pick an owned object] --> A[Drag to aim]
   A --> H[Hold for power]
   H --> R[Release]
   R --> F[Flight: gravity, drag, wind]
   F --> L[Land + bounce/tumble]
-  L --> S[Mark distance]
-  S --> N{Throws left?}
-  N -- yes --> O
-  N -- no --> W[Furthest wins]
+  L --> S[Coins: distance + landmark bonus]
+  S --> P[Shop: upgrades, new objects]
+  P --> O
 ```
 
-- **Hook:** the object table *is* the game. A cow and a house need different throws.
-- **Fail state:** none. Bad throws are funny.
-- **Win state:** furthest total (or best) over 3 throws each.
+- **Hook:** the object table *is* the game. A cow and a house need different throws. Upgrades make every day go a bit further.
+- **Fail state:** none. Bad throws are funny, and still pay a little.
+- **Record:** best single throw. **Goal:** reach *The Sea* landmark; play continues after.
 
 ## 2. Rules
 
-### A round
-- Players alternate. Each gets **3 throws**.
-- Each throw deals a **random object** (same sequence for both players, so it's fair).
-- **Wind** is rolled per round and shown as a flag and arrow.
+### A day
+- One throw = one day. Pick any object you own (you start with the rock).
+- **Wind** is seeded by the day number (`rollWind`), shown in the HUD before aiming.
+- **Power** meter goes up and down while held (`meter_period_ms`); timing the release is the skill.
+- Coins = `distance × coin_per_m`, plus each landmark's `bonus` the first time you pass it.
+- Progress saves to `localStorage` (blocked storage = no save, no crash). Reset is in the shop.
 
 ### Flight model (no library)
-- Position integrates each frame: `v += (gravity * g_mult + wind * drag) * dt`, `v *= (1 - drag * dt)`.
-- Landing: `bounce` keeps some velocity, `tumble` slides. Distance = rest point.
+- Fixed step `dt`: `v.x += drag·(wind − v.x)·dt`, `v.y += (−gravity·g_mult − drag·v.y)·dt`.
+- Launch speed = `power_max × arms upgrade × obj.launch × power`.
+- Landing: horizontal speed × `skid` for shallow hits, × `impact_keep_steep` for 45°+ hits. Then `bounce` (plus Springy) or slide with `slide_friction` (times Grease). Distance = rest point.
+- The simulation runs in full on release (`sim.js`, pure); the view plays the path back.
 - Same inputs always give the same flight (deterministic) → testable.
 
 ### Edge cases
@@ -49,54 +54,63 @@ flowchart LR
 
 | File | One row is | Key fields |
 |---|---|---|
-| `data/objects.json` | a throwable | `id`, `name`, `mass`, `drag`, `g_mult`, `bounce`, `tumble`, `best_angle_hint`, `sprite` |
-| `data/weather.json` | a round condition | `id`, `wind_range`, `g_mult`, `drag_mult` |
+| `data/objects.json` | a throwable | `id`, `name`, `cost`, `launch`, `drag`, `g_mult`, `bounce`, `skid`, `slide_friction`, `spin`, `size`, `sprite`, `color`, `hint` |
+| `data/upgrades.json` | a shop upgrade | `id`, `name`, `desc`, `stat` (`power_mult`, `meter_mult`, `friction_mult`, `bounce_add`, `wind_bias`), `values[]` (per level), `costs[]` (one fewer) |
+| `data/landmarks.json` | a place on the ground | `id`, `name`, `at` (m), `bonus`, `shape`, `color`, `goal` |
+| `data/weather.json` | a day condition (later) | `id`, `wind_range`, `g_mult`, `drag_mult` |
 
 ```json
-{ "id": "cow", "name": "Cow", "mass": 6, "drag": 0.08, "g_mult": 1.0,
-  "bounce": 0.45, "tumble": 0.2, "best_angle_hint": 40, "sprite": "cow" }
+{ "id": "cow", "name": "Cow", "cost": 180, "launch": 1.05, "drag": 0.055, "g_mult": 1.0,
+  "bounce": 0.62, "skid": 0.6, "slide_friction": 1.0, "spin": 3.0, "size": 2.4,
+  "sprite": "cow", "color": "#f2efe6", "hint": "Bounces. Keep it low and fast." }
 ```
 
-Sprites are **flat shapes** (circle cow with spots, box house with triangle roof). No animation.
+Sprites and landmark shapes are **flat shapes** keyed by name in `game.js` (`SPRITES`, `SHAPES`). A new object or landmark is a data row that reuses one. No animation.
 
 ### Tunables (`data/tunables.json`)
 
 | Key | Meaning | Start |
 |---|---|---|
 | `gravity` | base gravity | 9.8 |
-| `power_max` | top launch speed | 60 |
-| `charge_ms` | time to full power | 900 |
+| `power_max` | top launch speed (m/s) before upgrades | 40 |
+| `meter_period_ms` | time from 0 to full power | 900 |
 | `wind_max` | strongest wind | 6 |
-| `throws_per_player` | throws each | 3 |
+| `coin_per_m` | coins per metre | 0.5 |
+| `playback_speed`, `fast_forward` | flight replay speed, hold-to-skip multiplier | 1.6, 5 |
+
+All other feel and view numbers are in the file.
 
 ## 4. Screens
 
 ```mermaid
 flowchart LR
-  T[Title: 2 giants] --> P[Throw screen] --> R[Round result] --> P
-  R --> W[Winner + share distance]
+  T[Title] --> P[Throw screen] --> R[Day result] --> P
+  R --> S[Shop] --> P
 ```
 
 ## 5. MVP (first build)
 
-- [ ] 6 objects as JSON: rock, tree, cow, house, person, boat
-- [ ] Drag to aim, hold for power, hand-rolled arc, wind each round
-- [ ] Hotseat: 2 players, 3 throws each, furthest wins
-- [ ] Distance ruler + landing marker per player
+- [x] 6 objects as JSON: rock, tree, cow, house, peasant, boat (5 bought in the shop)
+- [x] Drag to aim, up-and-down power, hand-rolled arc, seeded wind per day
+- [x] Shop: 5 upgrades + object unlocks; 7 landmarks to the sea
+- [x] Distance ruler, best + last markers, camera follow and zoom
+- [x] `npm test`: determinism, data checks, sea reachable only when upgraded
 
 ## 6. Roadmap
 
 | Issue | Status |
 |---|---|
-| MVP | Active |
-| First 6 extra objects | Active |
+| MVP (single-player + shop) | Done 2026-12-05 |
+| First 6 extra objects | Next: also spread the best angles apart (most sit near 40°) |
 | Object tricks (cows bounce, houses tumble) | Pending |
-| Wind + weather rounds | Pending |
+| Wind + weather rounds | Pending (wind is weak at current drag; weather can fix that) |
+| In-flight nudge (one tap boost or flap) | Idea: the lever these games use to stay interesting |
 | Daily seed leaderboard (localStorage) | Pending |
+| 2p hotseat mode | Moved from MVP |
 | Second giant throws at the first's landing spot | Pending |
 | Arm control before release | Not planned (risk: rabbit hole) |
 | Angry Birds mode | Not planned |
-| Hedgehog Launch mode (upgrade shop) | Not planned |
+| Hedgehog Launch mode (upgrade shop) | Now the core loop |
 
 ## 7. Inspiration
 
@@ -110,8 +124,9 @@ flowchart LR
 
 ## 8. Open questions
 
-- [ ] Best-of-3 or total distance? → playtest
-- [ ] Do both players see the same object sequence (fair) or random (chaos)? → start fair
+- [x] Best-of-3 or total distance? → best single throw (Dan, 2026-12-05)
+- [ ] Coins per throw feel right? First upgrade is 1 throw away; the house is ~25 days in → playtest
+- [ ] Does landing in the sea need a splash/skim rule, or is reaching it enough?
 - [ ] Is the second giant *catching* (the picture) more fun than throwing further? → idea for the "throws at landing spot" issue
 
 ---

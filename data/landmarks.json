@@ -1,0 +1,9 @@
+[
+  { "id": "village",  "name": "Village",   "at": 60,   "bonus": 20,   "shape": "houses",   "color": "#c9a77a" },
+  { "id": "mill",     "name": "Windmill",  "at": 140,  "bonus": 50,   "shape": "mill",     "color": "#d8d2c0" },
+  { "id": "forest",   "name": "Forest",    "at": 260,  "bonus": 100,  "shape": "trees",    "color": "#2e6b3b" },
+  { "id": "castle",   "name": "Castle",    "at": 450,  "bonus": 200,  "shape": "castle",   "color": "#8a8fa0" },
+  { "id": "river",    "name": "River",     "at": 700,  "bonus": 350,  "shape": "river",    "color": "#3a7bd5" },
+  { "id": "mountain", "name": "Mountains", "at": 900, "bonus": 600,  "shape": "peaks",    "color": "#6b7488" },
+  { "id": "sea",      "name": "The Sea",   "at": 1250, "bonus": 1500, "shape": "sea",      "color": "#1f5fa8", "goal": true }
+]

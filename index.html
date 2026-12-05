@@ -2,27 +2,77 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Giant Lob</title>
-  <!-- Open Graph: replace giantlob.io with this repo's name; add a 1200x630 og.jpg -->
+  <!-- Open Graph: add a 1200x630 og.jpg -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Dan Does Gamedev">
   <meta property="og:title" content="Giant Lob">
-  <meta property="og:description" content="You're a giant. Throw cows, houses and trees further than the other giant.">
+  <meta property="og:description" content="You're a giant. Throw rocks, cows and houses further every day. Spend the coins on bigger arms.">
   <meta property="og:url" content="https://dandoesgamedev.github.io/giantlob.io/">
   <meta property="og:image" content="https://dandoesgamedev.github.io/giantlob.io/og.jpg">
   <meta name="twitter:card" content="summary_large_image">
   <style>
-    html, body { margin: 0; height: 100%; background: #070b18; color: #e6ecff; font-family: system-ui, sans-serif; }
-    canvas { display: block; width: 100%; height: 100%; }
-    .quit { position: fixed; top: 12px; left: 12px; padding: 6px 12px; border: 1px solid #22d3ee;
-            color: #22d3ee; text-decoration: none; border-radius: 6px; background: #070b18cc; }
+    :root { --bg: #070b18; --fg: #e6ecff; --accent: #22d3ee; --gold: #fbbf24; --panel: #0d1428f2; --line: #22d3ee55; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg);
+                 font-family: system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
+    canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    .quit { position: fixed; top: 12px; left: 12px; padding: 6px 12px; border: 1px solid var(--accent);
+            color: var(--accent); text-decoration: none; border-radius: 6px; background: #070b18cc; z-index: 5; }
+    #hud { position: fixed; top: 10px; right: 10px; left: 90px; display: flex; flex-wrap: wrap; justify-content: flex-end;
+           gap: 6px; pointer-events: none; font-size: 14px; z-index: 4; }
+    .chip { background: #070b18cc; border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; white-space: nowrap; }
+    .chip b { color: var(--accent); }
+    .chip.gold b { color: var(--gold); }
+    #bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+           display: flex; gap: 6px; align-items: center; overflow-x: auto; z-index: 4; }
+    #bar button { flex: 0 0 auto; min-height: 44px; padding: 6px 12px; border-radius: 8px;
+                  background: #070b18dd; border: 1px solid var(--line); }
+    #bar button.on { border-color: var(--accent); background: #0e3440; }
+    #bar .shop { margin-left: auto; border-color: var(--gold); color: var(--gold); }
+    #hint { position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%); background: #070b18bb; padding: 6px 12px;
+            border-radius: 6px; font-size: 14px; pointer-events: none; text-align: center; max-width: 92vw; z-index: 3; }
+    .panel { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #0008; z-index: 10; padding: 12px; }
+    .panel.show { display: flex; }
+    .card { background: var(--panel); border: 1px solid var(--accent); border-radius: 12px; padding: 18px; width: min(440px, 100%);
+            max-height: 100%; overflow-y: auto; }
+    .card h2 { margin: 0 0 8px; color: var(--accent); }
+    .card p { margin: 6px 0; line-height: 1.4; }
+    .big { font-size: 40px; font-weight: 700; color: var(--fg); }
+    .gold { color: var(--gold); }
+    .row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid #ffffff14; }
+    .row div { flex: 1; min-width: 0; }
+    .row small { display: block; opacity: .7; }
+    .row button, .actions button { min-height: 44px; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--accent); background: #0e3440; }
+    .row button:disabled { opacity: .4; cursor: default; }
+    .actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+    .actions button { flex: 1; }
+    .actions .gold { border-color: var(--gold); background: #3a2a05; }
+    h3 { margin: 14px 0 2px; font-size: 14px; text-transform: uppercase; letter-spacing: .08em; opacity: .7; }
+    .reset { background: none !important; border-color: #f87171 !important; color: #f87171; }
   </style>
 </head>
 <body>
   <!-- Every DDGD game keeps a Quit button back to the hub -->
   <a class="quit" href="/">Quit</a>
   <canvas id="game"></canvas>
+  <div id="hud"></div>
+  <div id="hint"></div>
+  <div id="bar"></div>
+
+  <div class="panel" id="title"><div class="card">
+    <h2>Giant Lob</h2>
+    <p>You're a giant. Throw things as far as you can.</p>
+    <p><b>Drag</b> to aim. <b>Hold</b> for power (it goes up <i>and</i> down). <b>Let go</b> to throw.</p>
+    <p>Coins buy bigger arms and better things to throw. Reach <b>the sea</b>.</p>
+    <div class="actions"><button id="play">Play</button></div>
+  </div></div>
+
+  <div class="panel" id="result"><div class="card" id="resultCard"></div></div>
+  <div class="panel" id="shop"><div class="card" id="shopCard"></div></div>
+
   <script type="module" src="game.js"></script>
 </body>
 </html>

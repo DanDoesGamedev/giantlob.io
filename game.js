@@ -1,23 +1,389 @@
-// Entry point. Convention: content lives in data/*.json, logic lives here (or in modules beside it).
+// Giant Lob: view, input, progression. Flight maths lives in sim.js; content in data/*.json.
+import { simulate, meter, rollWind, modsFrom } from './sim.js';
+
+const load = f => fetch(`data/${f}.json`).then(r => r.json());
+const [T, OBJECTS, UPGRADES, LANDMARKS] = await Promise.all(['tunables', 'objects', 'upgrades', 'landmarks'].map(load));
+const OBJ = Object.fromEntries(OBJECTS.map(o => [o.id, o]));
+
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
+const $ = id => document.getElementById(id);
+const hud = $('hud'), bar = $('bar'), hint = $('hint');
 
-const tunables = await fetch('data/tunables.json').then(r => r.json());
+// ---------- Save (localStorage can throw or be missing: never crash) ----------
+const SAVE_KEY = 'giantlob.v1';
+const fresh = () => ({ coins: 0, best: 0, day: 1, levels: {}, unlocked: [OBJECTS[0].id], landmarks: [], won: false, selected: OBJECTS[0].id, last: null });
+let save = fresh();
+try { save = { ...save, ...JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') }; } catch { /* storage blocked */ }
+const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* storage blocked */ } };
+
+const mods = () => modsFrom(UPGRADES, save.levels);
+let wind = rollWind(save.day, T, mods());
+
+// ---------- State ----------
+let state = 'title';          // title | aim | charge | flight | result | shop
+let angle = T.angle_default;
+let chargeStart = 0, power = 0;
+let press = null;             // {x, y} screen px where the drag began
+let flight = null;            // {sim, obj, idx, reward}
+let ffHeld = false;
+let W = 0, H = 0, dpr = 1;
+const cam = { x: 0, ppm: 1 };
 
 function resize() {
-  canvas.width = innerWidth * devicePixelRatio;
-  canvas.height = innerHeight * devicePixelRatio;
+  dpr = Math.min(devicePixelRatio || 1, 2);
+  const r = canvas.getBoundingClientRect();
+  W = canvas.width = Math.round(r.width * dpr);
+  H = canvas.height = Math.round(r.height * dpr);
+  cam.ppm = basePpm();
+  if (state !== 'flight') cam.x = homeCamX();
 }
 addEventListener('resize', resize);
-resize();
 
-function frame() {
-  ctx.fillStyle = tunables.background;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = tunables.accent;
-  ctx.font = `${32 * devicePixelRatio}px system-ui`;
-  ctx.textAlign = 'center';
-  ctx.fillText('New DDGD game', canvas.width / 2, canvas.height / 2);
+// Fit the giant by height, but never so close that the giant + power meter overflow a narrow (portrait) screen.
+const basePpm = () => Math.min((H * T.view_giant_frac) / T.giant_height, (W * T.view_home_frac) / T.view_home_left_m);
+const groundY = () => H * T.view_ground_frac;
+const homeCamX = () => -T.view_home_left_m;
+const sx = wx => (wx - cam.x) * cam.ppm;
+const sy = wy => groundY() - wy * cam.ppm;
+
+// ---------- Input: one gesture for mouse and touch ----------
+canvas.addEventListener('pointerdown', e => {
+  if (state === 'flight') { ffHeld = true; return; }
+  if (state !== 'aim') return;
+  canvas.setPointerCapture(e.pointerId);
+  press = { x: e.clientX, y: e.clientY };
+  startCharge();
+});
+canvas.addEventListener('pointermove', e => {
+  if (state !== 'charge' || !press) return;
+  const dx = e.clientX - press.x, dy = press.y - e.clientY;
+  if (Math.hypot(dx, dy) < 12) return;
+  // Drag direction is throw direction. Dragging left or down clamps to the range.
+  const a = dx <= 0 ? (dy > 0 ? T.angle_max : T.angle_min) : (Math.atan2(dy, dx) * 180) / Math.PI;
+  angle = Math.round(Math.max(T.angle_min, Math.min(T.angle_max, a)));
+});
+canvas.addEventListener('pointerup', () => { ffHeld = false; if (state === 'charge') release(); });
+canvas.addEventListener('pointercancel', () => { ffHeld = false; if (state === 'charge') { state = 'aim'; press = null; } });
+
+// Keyboard: arrows aim, Space holds power.
+addEventListener('keydown', e => {
+  if (state === 'aim' || state === 'charge') {
+    if (e.key === 'ArrowUp') angle = Math.min(T.angle_max, angle + 1);
+    if (e.key === 'ArrowDown') angle = Math.max(T.angle_min, angle - 1);
+  }
+  if (e.code === 'Space' && !e.repeat) {
+    e.preventDefault();
+    if (state === 'aim') startCharge();
+    else if (state === 'flight') ffHeld = true;
+  }
+});
+addEventListener('keyup', e => {
+  if (e.code !== 'Space') return;
+  ffHeld = false;
+  if (state === 'charge') release();
+});
+
+function startCharge() { state = 'charge'; chargeStart = performance.now(); power = 0; ui(); }
+
+function release() {
+  press = null;
+  const obj = OBJ[save.selected];
+  const sim = simulate({ angle, power, wind }, obj, T, mods());
+  flight = { sim, obj, idx: 0, reward: reward(sim.distance), done: 0 };
+  state = 'flight';
+  ui();
+}
+
+// ---------- Progression ----------
+function reward(dist) {
+  const passed = LANDMARKS.filter(l => dist >= l.at && !save.landmarks.includes(l.id));
+  const coins = Math.floor(dist * T.coin_per_m);
+  const bonus = passed.reduce((s, l) => s + l.bonus, 0);
+  return { dist, coins, bonus, passed, record: dist > save.best, won: passed.some(l => l.goal) };
+}
+
+function applyReward(r) {
+  save.coins += r.coins + r.bonus;
+  save.landmarks.push(...r.passed.map(l => l.id));
+  if (r.record) save.best = r.dist;
+  if (r.won) save.won = true;
+  save.last = r.dist;
+  save.day += 1;
+  wind = rollWind(save.day, T, mods());
+  persist();
+}
+
+function buyUpgrade(id) {
+  const u = UPGRADES.find(x => x.id === id), lv = save.levels[id] || 0, cost = u.costs[lv];
+  if (cost === undefined || save.coins < cost) return;
+  save.coins -= cost; save.levels[id] = lv + 1;
+  if (u.stat === 'wind_bias') wind = rollWind(save.day, T, mods());
+  persist(); renderShop();
+}
+
+function unlock(id) {
+  const o = OBJ[id];
+  if (save.unlocked.includes(id) || save.coins < o.cost) return;
+  save.coins -= o.cost; save.unlocked.push(id); save.selected = id;
+  persist(); renderShop();
+}
+
+// ---------- DOM UI ----------
+const fmt = n => Math.round(n).toLocaleString('en-GB');
+const nextLandmark = () => LANDMARKS.find(l => !save.landmarks.includes(l.id));
+
+function ui() {
+  const nl = nextLandmark();
+  const arrow = wind > 0.05 ? '→' : wind < -0.05 ? '←' : '·';
+  hud.innerHTML = `
+    <span class="chip gold">Coins <b>${fmt(save.coins)}</b></span>
+    <span class="chip">Best <b>${fmt(save.best)} m</b></span>
+    <span class="chip">Day <b>${save.day}</b></span>
+    <span class="chip">Wind <b>${arrow} ${Math.abs(wind).toFixed(1)}</b></span>
+    ${nl ? `<span class="chip">Next <b>${nl.name} ${fmt(nl.at)} m</b></span>` : ''}`;
+
+  const aiming = state === 'aim' || state === 'charge';
+  bar.style.display = state === 'aim' ? 'flex' : 'none';
+  if (state === 'aim') {
+    bar.innerHTML = save.unlocked.map(id => `<button data-obj="${id}" class="${id === save.selected ? 'on' : ''}">${OBJ[id].name}</button>`).join('')
+      + `<button class="shop" data-shop>Shop</button>`;
+  }
+  hint.style.display = aiming || state === 'flight' ? 'block' : 'none';
+  hint.textContent = state === 'flight' ? 'Hold to fast-forward'
+    : `${OBJ[save.selected].hint} Drag to aim · hold for power · let go`;
+
+  $('title').classList.toggle('show', state === 'title');
+  $('result').classList.toggle('show', state === 'result');
+  $('shop').classList.toggle('show', state === 'shop');
+}
+
+bar.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.obj) { save.selected = b.dataset.obj; persist(); ui(); }
+  if ('shop' in b.dataset) openShop();
+});
+$('play').addEventListener('click', () => { state = 'aim'; ui(); });
+
+function showResult(r) {
+  const lines = r.passed.map(l => `<p>Passed <b>${l.name}</b> <span class="gold">+${fmt(l.bonus)}</span></p>`).join('');
+  $('resultCard').innerHTML = `
+    <h2>${r.won ? 'You reached the sea!' : r.record ? 'New record!' : `Day ${save.day - 1}`}</h2>
+    <div class="big">${r.dist.toFixed(1)} m</div>
+    <p>${flight.obj.name} · ${Math.round(flight.sim.maxY)} m high · ${flight.sim.bounces} bounce${flight.sim.bounces === 1 ? '' : 's'}</p>
+    <p>Distance <span class="gold">+${fmt(r.coins)}</span></p>
+    ${lines}
+    ${r.won ? '<p>The whole kingdom heard that one. Keep throwing for a better record.</p>' : ''}
+    <div class="actions"><button class="gold" id="toShop">Shop</button><button id="again">Throw again</button></div>`;
+  $('toShop').onclick = openShop;
+  $('again').onclick = () => { state = 'aim'; resetCam(); ui(); };
+  state = 'result'; ui();
+}
+
+function openShop() { state = 'shop'; renderShop(); ui(); }
+
+let resetArmed = false;
+function renderShop() {
+  const up = UPGRADES.map(u => {
+    const lv = save.levels[u.id] || 0, cost = u.costs[lv], max = cost === undefined;
+    return `<div class="row"><div><b>${u.name}</b> <small>${u.desc} Level ${lv}/${u.costs.length}</small></div>
+      <button data-up="${u.id}" ${max || save.coins < cost ? 'disabled' : ''}>${max ? 'Max' : `Buy ${fmt(cost)}`}</button></div>`;
+  }).join('');
+  const obs = OBJECTS.filter(o => o.cost > 0).map(o => {
+    const own = save.unlocked.includes(o.id);
+    return `<div class="row"><div><b>${o.name}</b> <small>${o.hint}</small></div>
+      <button data-unlock="${o.id}" ${own || save.coins < o.cost ? 'disabled' : ''}>${own ? 'Owned' : `Buy ${fmt(o.cost)}`}</button></div>`;
+  }).join('');
+  $('shopCard').innerHTML = `
+    <h2>Shop</h2><p>Coins <b class="gold">${fmt(save.coins)}</b></p>
+    <h3>Upgrades</h3>${up}<h3>Things to throw</h3>${obs}
+    <div class="actions"><button id="shopDone">Throw</button></div>
+    <div class="actions"><button class="reset" id="reset">${resetArmed ? 'Tap again to wipe everything' : 'Reset progress'}</button></div>`;
+  $('shopDone').onclick = () => { state = 'aim'; resetArmed = false; resetCam(); ui(); };
+  $('reset').onclick = () => {
+    if (!resetArmed) { resetArmed = true; renderShop(); return; }
+    resetArmed = false; save = fresh(); wind = rollWind(save.day, T, mods()); persist(); renderShop(); ui();
+  };
+  ui();
+}
+$('shopCard').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.up) buyUpgrade(b.dataset.up);
+  if (b.dataset.unlock) unlock(b.dataset.unlock);
+});
+
+function resetCam() { cam.ppm = basePpm(); cam.x = homeCamX(); }
+
+// ---------- Drawing helpers (world units: metres) ----------
+function poly(pts, fill) {
+  ctx.beginPath();
+  pts.forEach(([x, y], i) => (i ? ctx.lineTo(sx(x), sy(y)) : ctx.moveTo(sx(x), sy(y))));
+  ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+}
+const rect = (x, y, w, h, fill) => poly([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], fill);
+function label(text, wx, wy, color = '#e6ecff', size = 13) {
+  ctx.font = `600 ${size * dpr}px system-ui`; ctx.textAlign = 'center'; ctx.fillStyle = color;
+  ctx.fillText(text, sx(wx), sy(wy));
+}
+
+// Landmark shapes, keyed by the `shape` field. A new landmark is a data row using one of these.
+const SHAPES = {
+  houses(l) { for (let i = 0; i < 3; i++) { const x = l.at - 6 + i * 6; rect(x, 0, 4, 3, l.color); poly([[x - 0.5, 3], [x + 2, 5], [x + 4.5, 3]], '#a0413c'); } return 6; },
+  mill(l, t) {
+    rect(l.at - 2, 0, 4, 10, l.color); poly([[l.at - 2.5, 10], [l.at, 13], [l.at + 2.5, 10]], '#7a4b2a');
+    ctx.strokeStyle = '#f5f0e0'; ctx.lineWidth = Math.max(1, 0.5 * cam.ppm);
+    for (let i = 0; i < 4; i++) { const a = t * 0.0015 + (i * Math.PI) / 2; ctx.beginPath(); ctx.moveTo(sx(l.at), sy(10)); ctx.lineTo(sx(l.at + Math.cos(a) * 7), sy(10 + Math.sin(a) * 7)); ctx.stroke(); }
+    return 18;
+  },
+  trees(l) { for (let i = 0; i < 7; i++) { const x = l.at - 20 + i * 7, h = 9 + ((i * 37) % 5); rect(x - 0.4, 0, 0.8, 2, '#5b3a22'); poly([[x - 3, 2], [x, 2 + h], [x + 3, 2]], l.color); } return 14; },
+  castle(l) {
+    const x = l.at - 12; rect(x, 0, 24, 10, l.color);
+    for (let i = 0; i < 6; i++) rect(x + i * 4, 10, 2, 2, l.color);
+    rect(x - 3, 0, 5, 16, '#7a7f90'); rect(x + 22, 0, 5, 16, '#7a7f90');
+    poly([[x - 3.5, 16], [x - 0.5, 21], [x + 2.5, 16]], '#a0413c'); poly([[x + 21.5, 16], [x + 24.5, 21], [x + 27.5, 16]], '#a0413c');
+    return 24;
+  },
+  river(l) { rect(l.at, -0.6, 30, 0.6, l.color); return 4; },
+  peaks(l) { const p = [[-40, 55], [0, 85], [45, 65]]; p.forEach(([o, h]) => { poly([[l.at + o - 45, 0], [l.at + o, h], [l.at + o + 45, 0]], l.color); poly([[l.at + o - 10, h - 12], [l.at + o, h], [l.at + o + 10, h - 12]], '#eef2ff'); }); return 90; },
+  sea(l) { rect(l.at, -2, 1e5, 2.2, l.color); return 6; },
+};
+
+// Object sprites, keyed by the `sprite` field. Drawn around (0,0) in metres, size s.
+const SPRITES = {
+  rock(s, c) { poly([[-0.5 * s, -0.3 * s], [0.1 * s, -0.5 * s], [0.5 * s, -0.1 * s], [0.3 * s, 0.4 * s], [-0.3 * s, 0.45 * s], [-0.55 * s, 0.1 * s]], c); },
+  tree(s, c) { rect(-0.07 * s, -0.5 * s, 0.14 * s, 0.35 * s, '#5b3a22'); poly([[-0.3 * s, -0.2 * s], [0, 0.5 * s], [0.3 * s, -0.2 * s]], c); },
+  cow(s, c) {
+    rect(-0.4 * s, -0.25 * s, 0.1 * s, 0.25 * s, '#333'); rect(0.25 * s, -0.25 * s, 0.1 * s, 0.25 * s, '#333');
+    rect(-0.45 * s, -0.05 * s, 0.85 * s, 0.4 * s, c); rect(0.35 * s, 0.1 * s, 0.25 * s, 0.25 * s, c);
+    rect(-0.25 * s, 0.05 * s, 0.2 * s, 0.15 * s, '#222'); rect(0.05 * s, 0.15 * s, 0.15 * s, 0.12 * s, '#222');
+  },
+  person(s, c) { rect(-0.12 * s, -0.5 * s, 0.24 * s, 0.6 * s, '#5d6bd8'); rect(-0.14 * s, 0.1 * s, 0.28 * s, 0.28 * s, c); rect(-0.35 * s, -0.05 * s, 0.7 * s, 0.1 * s, '#5d6bd8'); },
+  boat(s, c) { poly([[-0.5 * s, 0], [0.5 * s, 0], [0.35 * s, -0.25 * s], [-0.35 * s, -0.25 * s]], c); rect(-0.03 * s, 0, 0.06 * s, 0.6 * s, '#5b3a22'); poly([[0.03 * s, 0.55 * s], [0.35 * s, 0.1 * s], [0.03 * s, 0.1 * s]], '#f5f0e0'); },
+  house(s, c) { rect(-0.4 * s, -0.45 * s, 0.8 * s, 0.55 * s, c); poly([[-0.5 * s, 0.1 * s], [0, 0.5 * s], [0.5 * s, 0.1 * s]], '#a0413c'); rect(-0.1 * s, -0.45 * s, 0.2 * s, 0.3 * s, '#5b3a22'); },
+};
+
+function drawObject(obj, x, y, rot) {
+  ctx.save();
+  const lift = obj.size * 0.45;
+  ctx.translate(sx(x), sy(y + lift));
+  ctx.rotate(-rot);
+  // SPRITES draw with sx/sy around world (0,0); shift the camera so (0,0) lands here.
+  const savedX = cam.x;
+  cam.x = 0;
+  ctx.translate(0, -groundY());
+  (SPRITES[obj.sprite] || SPRITES.rock)(obj.size, obj.color);
+  cam.x = savedX;
+  ctx.restore();
+}
+
+function drawGiant(armAngle) {
+  const c = '#7c6fb0', d = '#5a4f8a';
+  rect(-6, 0, 2, 5, d); rect(-3.5, 0, 2, 5, d);           // legs
+  rect(-6.5, 5, 5.5, 6, c);                               // body
+  ctx.beginPath(); ctx.arc(sx(-3.75), sy(12.8), 1.9 * cam.ppm, 0, Math.PI * 2); ctx.fillStyle = c; ctx.fill(); // head
+  ctx.fillStyle = '#fff'; ctx.fillRect(sx(-3), sy(13.3), 0.5 * cam.ppm, 0.5 * cam.ppm);
+  // arm: shoulder to hand
+  const sh = [-2, 10], a = (armAngle * Math.PI) / 180, hand = [sh[0] + Math.cos(a) * 3, sh[1] + Math.sin(a) * 3];
+  ctx.strokeStyle = c; ctx.lineCap = 'round'; ctx.lineWidth = 1.1 * cam.ppm;
+  ctx.beginPath(); ctx.moveTo(sx(sh[0]), sy(sh[1])); ctx.lineTo(sx(hand[0]), sy(hand[1])); ctx.stroke();
+}
+
+function rulerStep() {
+  for (const s of [5, 10, 25, 50, 100, 250, 500, 1000]) if (s * cam.ppm >= 70 * dpr) return s;
+  return 2500;
+}
+
+function drawWorld(t) {
+  const gy = groundY();
+  const g = ctx.createLinearGradient(0, 0, 0, gy);
+  g.addColorStop(0, T.sky_top); g.addColorStop(1, T.sky_bottom);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, gy);
+
+  // Far hills, parallax
+  ctx.fillStyle = '#16304a';
+  ctx.beginPath(); ctx.moveTo(0, gy);
+  for (let px = 0; px <= W; px += 8 * dpr) { const wx = cam.x * 0.3 + px / cam.ppm; ctx.lineTo(px, gy - (Math.sin(wx * 0.02) * 0.5 + 0.7) * H * 0.08); }
+  ctx.lineTo(W, gy); ctx.fill();
+
+  ctx.fillStyle = T.ground; ctx.fillRect(0, gy, W, H - gy);
+
+  // Landmarks in view
+  const left = cam.x - 120, right = cam.x + W / cam.ppm + 120;
+  for (const l of LANDMARKS) {
+    if (l.at < left - 1e5 || l.at > right) continue;
+    const h = SHAPES[l.shape]?.(l, t) ?? 6;
+    if (l.at > left) label(l.name, l.at, h + 3, save.landmarks.includes(l.id) ? '#9fb0d0' : '#ffffff');
+  }
+
+  // Ruler
+  const step = rulerStep(), first = Math.ceil(Math.max(0, cam.x) / step) * step;
+  ctx.fillStyle = T.ground_dark; ctx.fillRect(0, gy + 2 * dpr, W, 22 * dpr);
+  ctx.font = `${11 * dpr}px system-ui`; ctx.textAlign = 'center'; ctx.fillStyle = '#cfe8d4';
+  for (let m = first; m <= right; m += step) { const x = sx(m); ctx.fillRect(x, gy, 1 * dpr, 8 * dpr); ctx.fillText(`${m} m`, x, gy + 20 * dpr); }
+
+  // Markers: best (gold) and last throw (cyan)
+  const flag = (m, col, text) => { const x = sx(m); ctx.fillStyle = col; ctx.fillRect(x, gy - 34 * dpr, 2 * dpr, 34 * dpr); ctx.fillRect(x, gy - 34 * dpr, 14 * dpr, 9 * dpr); ctx.font = `600 ${11 * dpr}px system-ui`; ctx.textAlign = 'left'; ctx.fillText(text, x + 4 * dpr, gy - 38 * dpr); };
+  if (save.best > 0) flag(save.best, '#fbbf24', `Best ${fmt(save.best)} m`);
+  if (save.last && Math.abs(save.last - save.best) > 1) flag(save.last, '#22d3ee', `${fmt(save.last)} m`);
+}
+
+function drawAim() {
+  const p = state === 'charge' ? power : 0, a = (angle * Math.PI) / 180;
+  const ox = 0, oy = T.release_height, len = 6 + p * 10;
+  ctx.strokeStyle = '#ffffffcc'; ctx.lineWidth = 2 * dpr; ctx.setLineDash([6 * dpr, 6 * dpr]);
+  ctx.beginPath(); ctx.moveTo(sx(ox), sy(oy)); ctx.lineTo(sx(ox + Math.cos(a) * len), sy(oy + Math.sin(a) * len)); ctx.stroke();
+  ctx.setLineDash([]);
+  label(`${angle}°`, ox + Math.cos(a) * (len + 2), oy + Math.sin(a) * (len + 2), '#ffffff', 14);
+
+  // Power meter: vertical bar beside the giant
+  const bx = sx(-10), by = sy(4), bh = 9 * cam.ppm, bw = 1.4 * cam.ppm;
+  ctx.fillStyle = '#070b18aa'; ctx.fillRect(bx, by - bh, bw, bh);
+  const col = p > 0.92 ? '#fbbf24' : '#22d3ee';
+  ctx.fillStyle = col; ctx.fillRect(bx, by - bh * p, bw, bh * p);
+  ctx.strokeStyle = '#ffffff55'; ctx.lineWidth = 1 * dpr; ctx.strokeRect(bx, by - bh, bw, bh);
+}
+
+// ---------- Loop ----------
+let lastT = performance.now();
+function frame(t) {
+  const dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
+
+  if (state === 'charge') power = meter(t - chargeStart, T.meter_period_ms * mods().meter_mult);
+
+  let objPos = null;
+  if (state === 'flight') {
+    const f = flight, path = f.sim.path;
+    f.idx = Math.min(path.length - 1, f.idx + (dt * T.playback_speed * (ffHeld ? T.fast_forward : 1)) / T.dt);
+    const [x, y, r] = path[Math.floor(f.idx)];
+    objPos = [x, y, r];
+    // Camera: follow, zoom out when high
+    const ppmT = Math.min(basePpm(), (groundY() - 70 * dpr) / (y + T.view_top_margin_m));
+    const k = 1 - Math.exp(-T.camera_smooth * dt);
+    cam.ppm += (ppmT - cam.ppm) * k;
+    const xT = Math.max(homeCamX(), x - (W * T.camera_lead_frac) / cam.ppm);
+    cam.x += (xT - cam.x) * k;
+    if (f.idx >= path.length - 1) {
+      f.done += dt;
+      if (f.done > 0.7) { applyReward(f.reward); showResult(f.reward); }
+    }
+  }
+
+  drawWorld(t);
+  const arm = state === 'flight' ? -20 : state === 'charge' ? angle + 150 - power * 40 : angle;
+  drawGiant(arm);
+  if (state === 'aim' || state === 'charge' || state === 'title') {
+    drawObject(OBJ[save.selected], 0, T.release_height - OBJ[save.selected].size * 0.45, 0);
+    if (state !== 'title') drawAim();
+  }
+  if (objPos) drawObject(flight.obj, ...objPos);
+  if (state === 'result' && flight) { const [x, y, r] = flight.sim.path.at(-1); drawObject(flight.obj, x, y, r); }
+
   requestAnimationFrame(frame);
 }
-frame();
+
+resize();
+ui();
+requestAnimationFrame(frame);
+
+// Test hook (used by local screenshot checks; harmless in play).
+window.__giantlob = { get state() { return state; }, get save() { return save; }, T };

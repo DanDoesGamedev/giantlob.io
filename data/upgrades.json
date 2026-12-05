@@ -1,0 +1,7 @@
+[
+  {"id": "arms", "name": "Bigger arms", "desc": "Throw harder.", "stat": "power_mult", "values": [1, 1.15, 1.3, 1.48, 1.68, 1.9, 2.15, 2.45], "costs": [40, 110, 260, 520, 950, 1700, 3000]},
+  {"id": "hands", "name": "Steady hands", "desc": "Power meter moves slower.", "stat": "meter_mult", "values": [1, 1.25, 1.55, 1.9, 2.3], "costs": [60, 180, 450, 1000]},
+  {"id": "grease", "name": "Grease pot", "desc": "Things slide further.", "stat": "friction_mult", "values": [1, 0.88, 0.77, 0.68, 0.6], "costs": [80, 220, 600, 1400]},
+  {"id": "spring", "name": "Springy hills", "desc": "Things bounce higher.", "stat": "bounce_add", "values": [0, 0.05, 0.1, 0.15, 0.2], "costs": [100, 300, 750, 1600]},
+  {"id": "wind", "name": "Weather charm", "desc": "Wind leans your way.", "stat": "wind_bias", "values": [0, 0.8, 1.6, 2.4, 3.2], "costs": [120, 350, 900, 2000]}
+]
