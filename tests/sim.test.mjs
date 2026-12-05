@@ -5,7 +5,7 @@ import { simulate, meter, rollWind, modsFrom, NO_MODS } from '../sim.js';
 
 const J = f => JSON.parse(readFileSync(new URL(`../data/${f}.json`, import.meta.url), 'utf8'));
 const T = J('tunables'), O = J('objects'), U = J('upgrades'), L = J('landmarks');
-const SPRITES = ['rock', 'tree', 'cow', 'person', 'boat', 'house'];
+const SPRITES = ['rock', 'tree', 'cow', 'sheep', 'person', 'boat', 'house'];
 const SHAPES = ['houses', 'mill', 'trees', 'castle', 'river', 'peaks', 'sea'];
 
 test('same inputs give the same flight', () => {
@@ -22,6 +22,13 @@ test('power meter goes up and down', () => {
   assert.equal(meter(900, 900), 1);
   assert.equal(meter(1800, 900), 0);
   assert.equal(meter(450, 900), 0.5);
+});
+
+test('wool (fall_max) caps sink speed and wants a higher throw than the rock', () => {
+  const sheep = O.find(o => o.fall_max), rock = O[0];
+  const bestAngle = o => { let b = [0, 0]; for (let a = 0; a < 86; a++) { const d = simulate({ angle: a, power: 1, wind: 0 }, o, T).distance; if (d > b[0]) b = [d, a]; } return b[1]; };
+  assert.ok(sheep, 'an object uses fall_max');
+  assert.ok(bestAngle(sheep) >= bestAngle(rock) + 5);
 });
 
 test('throwing backwards scores 0', () => {

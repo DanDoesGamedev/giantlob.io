@@ -54,7 +54,7 @@ flowchart LR
 
 | File | One row is | Key fields |
 |---|---|---|
-| `data/objects.json` | a throwable | `id`, `name`, `cost`, `launch`, `drag`, `g_mult`, `bounce`, `skid`, `slide_friction`, `spin`, `size`, `sprite`, `color`, `hint` |
+| `data/objects.json` | a throwable | `id`, `name`, `cost`, `launch`, `drag`, `g_mult`, `bounce`, `skid`, `slide_friction`, `spin`, `size`, `sprite`, `color`, `hint`, optional `fall_max` (wool/sail: max sink speed) |
 | `data/upgrades.json` | a shop upgrade | `id`, `name`, `desc`, `stat` (`power_mult`, `meter_mult`, `friction_mult`, `bounce_add`, `wind_bias`), `values[]` (per level), `costs[]` (one fewer) |
 | `data/landmarks.json` | a place on the ground | `id`, `name`, `at` (m), `bonus`, `shape`, `color`, `goal` |
 | `data/weather.json` | a day condition (later) | `id`, `wind_range`, `g_mult`, `drag_mult` |
@@ -76,7 +76,7 @@ Sprites and landmark shapes are **flat shapes** keyed by name in `game.js` (`SPR
 | `meter_period_ms` | time from 0 to full power | 900 |
 | `wind_max` | strongest wind | 6 |
 | `coin_per_m` | coins per metre | 0.5 |
-| `playback_speed`, `fast_forward` | flight replay speed, hold-to-skip multiplier | 1.6, 5 |
+| `playback_speed`, `fast_forward` | flight replay speed, hold-to-skip multiplier | 3, 4 |
 
 All other feel and view numbers are in the file.
 
@@ -90,7 +90,7 @@ flowchart LR
 
 ## 5. MVP (first build)
 
-- [x] 6 objects as JSON: rock, tree, cow, house, peasant, boat (5 bought in the shop)
+- [x] 7 objects as JSON: rock, tree, cow, sheep, peasant, boat, house (6 bought in the shop)
 - [x] Drag to aim, up-and-down power, hand-rolled arc, seeded wind per day
 - [x] Shop: 5 upgrades + object unlocks; 7 landmarks to the sea
 - [x] Distance ruler, best + last markers, camera follow and zoom
@@ -106,7 +106,7 @@ flowchart LR
 | Wind + weather rounds | Pending (wind is weak at current drag; weather can fix that) |
 | In-flight nudge (one tap boost or flap) | Idea: the lever these games use to stay interesting |
 | Daily seed leaderboard (localStorage) | Pending |
-| 2p hotseat mode | Moved from MVP |
+| 2p hotseat mode | Future (own issue) |
 | Second giant throws at the first's landing spot | Pending |
 | Arm control before release | Not planned (risk: rabbit hole) |
 | Angry Birds mode | Not planned |

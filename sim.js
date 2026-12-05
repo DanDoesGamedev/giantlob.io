@@ -54,6 +54,7 @@ export function simulate({ angle, power, wind }, obj, T, m = NO_MODS) {
     if (!sliding) {
       vx += obj.drag * (wind - vx) * dt;
       vy += (-T.gravity * obj.g_mult - obj.drag * vy) * dt;
+      if (obj.fall_max && vy < -obj.fall_max) vy = -obj.fall_max; // wool/sail: capped sink speed
       x += vx * dt; y += vy * dt;
       if (y <= 0 && vy < 0) {
         y = 0;
