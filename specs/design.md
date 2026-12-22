@@ -70,6 +70,7 @@ A mode is an object in `game.js` with `seed()`, `hud()`, `land()` and `shop`; th
 |---|---|
 | **Campaign** | Coins, shop, landmarks, the sea. The only mode that is saved |
 | **Daily lob** | Three set objects with set upgrades (`data/daily.json`); weather and sky from the date. Best distance and a share line. Replay as often as you like |
+| **Hit the spot** | Two players, one device. One sets a spot with any throw, the other gets one throw to land on it with a different object, same weather. Two spots each; smallest total miss wins (`data/target.json`) |
 
 ### Edge cases
 - Object leaves the screen → camera follows; the ruler scrolls.

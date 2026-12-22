@@ -1,11 +1,11 @@
 // Giant Lob: view, input, progression. Flight maths lives in sim.js; content in data/*.json.
 import { simulate, meter, rollDay, modsFrom, placeSky, birdAt, waterFrom } from './sim.js';
-import { dateKey, dailyPlan, shareLine } from './modes.js';
+import { dateKey, dailyPlan, shareLine, targetTurns, missBy, winnerOf } from './modes.js';
 import { createFx } from './fx.js';
 import { createAudio } from './audio.js';
 
 const load = f => fetch(`data/${f}.json`).then(r => r.json());
-const [T, OBJECTS, UPGRADES, LANDMARKS, SKY, WEATHER, FX, AUDIO, STORY, DAILY] = await Promise.all(['tunables', 'objects', 'upgrades', 'landmarks', 'sky', 'weather', 'fx', 'audio', 'story', 'daily'].map(load));
+const [T, OBJECTS, UPGRADES, LANDMARKS, SKY, WEATHER, FX, AUDIO, STORY, DAILY, TARGET] = await Promise.all(['tunables', 'objects', 'upgrades', 'landmarks', 'sky', 'weather', 'fx', 'audio', 'story', 'daily', 'target'].map(load));
 const OBJ = Object.fromEntries(OBJECTS.map(o => [o.id, o]));
 
 const canvas = document.getElementById('game');
@@ -223,13 +223,14 @@ bar.addEventListener('click', e => {
 });
 $('play').addEventListener('click', () => startMode(solo, save));
 $('daily').addEventListener('click', () => startMode(daily));
+$('target').addEventListener('click', () => startMode(target));
 
 function startMode(m, player) {
   mode = m; lastArc = null; flight = null;
   if (player) P = player;
-  m.start?.();
-  toAim();
+  if (m.start?.() !== false) toAim(); // false: the mode shows its own card first
 }
+const matchSeed = () => Math.floor(Math.random() * 1e6);
 function toTitle() { mode = solo; P = save; flight = null; lastArc = null; press = null; state = 'title'; newDay(); resetCam(); ui(); }
 
 // Fill the result card. `actions`: [label, handler, class?] per button.
@@ -276,6 +277,51 @@ const daily = {
       ${this.dists.map((x, i) => `<p>${OBJ[this.plan.objects[i]].emoji} ${OBJ[this.plan.objects[i]].name} <b>${x.toFixed(1)} m</b></p>`).join('')}
       <p>${record ? 'Your best today!' : `Your best today: <b>${fmt(bestToday())} m</b>`} New throws tomorrow.</p><p class="share">${line}</p>`,
     [['Share', b => share(line, b), 'gold'], ['Try again', () => startMode(daily)], ['Title', toTitle]]);
+  },
+};
+
+// ---------- Hit the spot: one giant throws, the other aims for where it landed ----------
+const NAMES = ['Player 1', 'Player 2'];
+const target = {
+  start() {
+    this.turns = targetTurns(TARGET.rounds); this.i = 0; this.miss = [0, 0]; this.spot = null; this.setWith = null; this.base = matchSeed();
+    this.players = [0, 1].map(() => guest({ levels: TARGET.levels, unlocked: OBJECTS.map(o => o.id) }));
+    this.intro(); return false;
+  },
+  get who() { return this.turns[Math.min(this.i, this.turns.length - 1)][0]; },
+  get role() { return this.turns[Math.min(this.i, this.turns.length - 1)][1]; },
+  // Both throws at one spot share the same weather and sky.
+  seed() { return { seed: this.base + (this.i >> 1), day: Infinity }; },
+  hud() {
+    return `<span class="chip gold"><b>${NAMES[this.who]}</b></span>${this.spot !== null ? `<span class="chip">Aim for <b>${this.spot.toFixed(1)} m</b></span>` : '<span class="chip"><b>Set the spot</b></span>'}
+      <span class="chip">Missed by <b>${fmt(this.miss[0])} · ${fmt(this.miss[1])} m</b></span>${weatherChip()}`;
+  },
+  intro() {
+    P = this.players[this.who]; P.last = null; P.best = 0;
+    P.unlocked = OBJECTS.map(o => o.id).filter(id => this.role === 'set' || id !== this.setWith);
+    if (!P.unlocked.includes(P.selected)) P.selected = P.unlocked[0];
+    flight = null; lastArc = null; newDay(); resetCam();
+    const text = this.role === 'set' ? '<p>Throw anything, anywhere. Make it awkward.</p>'
+      : `<p>Land as close as you can to <b class="gold">${this.spot.toFixed(1)} m</b>. You can use anything except the <b>${OBJ[this.setWith].name.toLowerCase()}</b>.</p>`;
+    showCard(`<h2>${NAMES[this.who]}: ${this.role === 'set' ? 'set the spot' : 'hit the spot'}</h2>${text}${this.i === 0 ? '<p>Two players, one device. Take turns; the smallest total miss wins.</p>' : ''}`, [['Ready', toAim, 'gold']]);
+  },
+  land() {
+    const d = flight.sim.distance, me = this.who, chase = this.role === 'chase';
+    let html;
+    if (chase) {
+      const m = missBy(this.spot, d); this.miss[me] = Math.round((this.miss[me] + m) * 10) / 10;
+      audio.play(m <= 10 ? 'record' : 'coin');
+      html = `<h2>${m <= 2 ? 'Bullseye!' : m <= 15 ? 'So close!' : 'Missed'}</h2><div class="big">${m.toFixed(1)} m off</div><p>Spot ${this.spot.toFixed(1)} m · landed ${d.toFixed(1)} m</p>${throwLine()}`;
+      this.spot = null;
+    } else {
+      audio.play('coin'); this.spot = d; this.setWith = flight.obj.id;
+      html = `<h2>The spot is set</h2><div class="big">${d.toFixed(1)} m</div>${throwLine()}`;
+    }
+    this.i++;
+    const score = `<p>Total miss: ${NAMES[0]} <b>${this.miss[0].toFixed(1)} m</b> · ${NAMES[1]} <b>${this.miss[1].toFixed(1)} m</b></p>`;
+    if (this.i < this.turns.length) { showCard(html + score, [[this.who === me ? 'Now set a spot' : `Pass to ${NAMES[this.who]}`, () => this.intro()]]); return; }
+    const w = winnerOf(this.miss);
+    showCard(`${html}${score}<h2>${w < 0 ? "It's a draw!" : `${NAMES[w]} wins!`}</h2>`, [['Rematch', () => startMode(target), 'gold'], ['Title', toTitle]]);
   },
 };
 
@@ -558,6 +604,11 @@ function drawWorld(t) {
 
   // Markers: best (gold) and last throw (cyan)
   const flag = (m, col, text) => { const x = sx(m); ctx.fillStyle = col; ctx.fillRect(x, gy - 34 * dpr, 2 * dpr, 34 * dpr); ctx.fillRect(x, gy - 34 * dpr, 14 * dpr, 9 * dpr); ctx.font = `600 ${11 * dpr}px system-ui`; ctx.textAlign = 'left'; ctx.fillText(text, x + 4 * dpr, gy - 38 * dpr); };
+  if (mode.spot != null) { // the place to hit: rings on the ground and a red flag
+    for (const [rad, col] of [[6, '#ef444466'], [3.5, '#ffffff88'], [1.4, '#ef4444']]) { ctx.beginPath(); ctx.ellipse(sx(mode.spot), sy(0), Math.max(rad * cam.ppm, rad * 1.5 * dpr), Math.max(rad * 0.2 * cam.ppm, 1.5 * dpr), 0, 0, 7); ctx.fillStyle = col; ctx.fill(); }
+    flag(mode.spot, '#ef4444', `${mode.spot.toFixed(1)} m`);
+  }
+  if (mode === target) return;
   if (P.best > 0) flag(P.best, '#fbbf24', `Best ${fmt(P.best)} m`);
   if (P.last && Math.abs(P.last - P.best) > 1) flag(P.last, '#22d3ee', `${fmt(P.last)} m`);
 }
@@ -650,7 +701,7 @@ function drawSky() {
 let lastArc = null; // [x, y] points of the previous throw
 function drawScout() {
   const h = T.scout_height_px * dpr, x0 = 10 * dpr, w = W - 20 * dpr, y0 = Math.max(hud.getBoundingClientRect().bottom + 8, 60) * dpr; // clear of the HUD and the menu button
-  const range = Math.max(T.scout_min_m, P.best * 1.3), top = T.scout_top_m;
+  const range = Math.max(T.scout_min_m, P.best * 1.3, (mode.spot || 0) * 1.3), top = T.scout_top_m;
   const X = m => x0 + (m / range) * w, Y = m => y0 + h - 4 * dpr - (Math.min(m, top) / top) * (h - 8 * dpr);
   ctx.save();
   ctx.beginPath(); ctx.rect(x0, y0, w, h); ctx.fillStyle = '#070b18aa'; ctx.fill(); ctx.strokeStyle = '#22d3ee44'; ctx.lineWidth = dpr; ctx.stroke(); ctx.clip();
@@ -662,6 +713,7 @@ function drawScout() {
   for (const b of env.birds) { const [bx, by] = birdAt(b, 0), x = X(bx), y = Y(by), s = 3.5 * dpr; ctx.beginPath(); ctx.moveTo(x - s, y - s * 0.7); ctx.lineTo(x, y); ctx.lineTo(x + s, y - s * 0.7); ctx.stroke(); }
   ctx.font = `${10 * dpr}px system-ui`; ctx.textAlign = 'left'; ctx.fillStyle = '#9fb0d0';
   for (const l of LANDMARKS) if (l.at < range) { ctx.fillRect(X(l.at), Y(0) - 5 * dpr, dpr, 6 * dpr); }
+  if (mode.spot != null) { ctx.fillStyle = '#ef4444'; ctx.fillRect(X(mode.spot) - dpr, Y(0) - 16 * dpr, 2 * dpr, 17 * dpr); ctx.fillRect(X(mode.spot), Y(0) - 16 * dpr, 8 * dpr, 6 * dpr); ctx.fillStyle = '#9fb0d0'; }
   ctx.fillText('0 m', x0 + 4 * dpr, y0 + 12 * dpr); ctx.textAlign = 'right'; ctx.fillText(`${fmt(range)} m`, x0 + w - 4 * dpr, y0 + 12 * dpr);
   ctx.restore();
 }
