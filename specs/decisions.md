@@ -48,3 +48,5 @@ Newest at the bottom. Never edit an old entry; add a new one that supersedes it.
 | 2026-12-22 | Siege (Angry Birds mode) is an **alternative mode** | Dan's call (#9, reversing "out of scope"); #8 stays on hold |  |
 | 2026-12-22 | Siege blocks break and fall by simple grid rules, no physics library | Same result every time, so tests can prove every level is winnable |  |
 | 2026-12-22 | Siege stars count throws used, six levels | Levels carry 2 to 4 objects; counting leftovers would cap small levels |  |
+| 2026-12-22 | Tutorial = five tips over the first campaign throws, skippable, replayable from ☰ → Settings; players past day 1 never see it | Learning by throwing beats a page of text; the title screen lost its how-to lines |  |
+| 2026-12-22 | Hub screenshots now start from the daily lob | It has no tutorial tips over it, and shows a different object each day |  |

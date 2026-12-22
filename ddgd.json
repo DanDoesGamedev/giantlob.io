@@ -8,7 +8,7 @@
   "shots": {
     "steps": [
       {
-        "click": "#play"
+        "click": "#daily"
       },
       {
         "wait": 500

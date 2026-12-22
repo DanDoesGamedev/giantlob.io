@@ -106,6 +106,7 @@ A mode is an object in `game.js` with `seed()`, `hud()`, `land()` and `shop`; th
 | `data/fx.json` | a particle preset | fields listed in `fx.js` (copied from the template's `stack/art/.core`) |
 | `data/audio.json` | `sfx`: a sound (synth `layers`, optional `file`); `music`: a track (bpm, `parts` of 16th notes, drums) | see `audio.js`; objects name theirs in `sounds: { fly, hit }` |
 | `data/daily.json` | the daily lob's rules | `throws`, `levels` (upgrades everyone gets) |
+| `data/tutorial.json` | tips over the first throws, in order; each one goes when the game leaves its `when` state | `when` (a game state), `text` |
 | `data/story.json` | the Council of Giants: `council` (faces), `intro`, `landmarks` (one line each), `ending` | `who`, `text` (max 90 characters) |
 | `data/weather.json` | a day condition | `id`, `name`, `weight` (roll chance), `from_day`, `wind_range` [min, max], `g_mult`, `drag_mult`, `gust` (`amp`, `period`; optional), `sky_top`, `sky_bottom`, `fx`, `hint` |
 
