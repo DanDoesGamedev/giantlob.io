@@ -12,15 +12,23 @@
 - Wind and drag shape each throw; every object flies differently.
 - Spend coins in the shop on upgrades and new objects.
 
+| Mode | What you do |
+|---|---|
+| **Play** | The campaign: throw, earn, upgrade, reach the sea |
+| **Daily lob** | Three set throws, the same for everyone that day |
+| **Versus** | Two giants, five throws each, best throw wins |
+| **Siege** | Knock down structures with a fixed set of objects |
+| **Hit the spot** | Land where the other giant did |
+
 Inspired by *Learn to Fly* and *Hedgehog Launch*.
 
 ## At a glance
 
 | | |
 |---|---|
-| **Status** | Live (v1.0) |
-| **Players** | Solo |
-| **Stack** | Canvas 2D + DOM UI, hand-rolled arcs |
+| **Status** | Live (v1.1) |
+| **Players** | Solo, or 2 on one device or online |
+| **Stack** | Canvas 2D + DOM UI, hand-rolled arcs, browser-made sound, PeerJS for online rooms |
 
 ## Development
 
@@ -30,6 +38,7 @@ Inspired by *Learn to Fly* and *Hedgehog Launch*.
 | Decisions (append-only) | `specs/decisions.md` |
 | Project rules for agents | `CLAUDE.md` |
 | Run tests | `npm test` |
+| Difficulty table | `npm run balance` |
 | Hub card | `ddgd.json` (synced hourly by the hub) |
 
 Static site with no build step, deployed to GitHub Pages on push to `main`.

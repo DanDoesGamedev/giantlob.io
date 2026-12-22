@@ -195,10 +195,11 @@ flowchart LR
 | Weather rounds | Done 2026-12-22 |
 | In-flight nudge (one tap boost or flap) | Idea: the lever these games use to stay interesting |
 | Daily lob (seeded, best in localStorage, share line) | Done 2026-12-22 |
-| 2p hotseat mode | Future (own issue) |
-| Second giant throws at the first's landing spot | Pending |
-| Arm control before release | Not planned (risk: rabbit hole) |
-| Angry Birds mode | Not planned |
+| Versus: two giants, same device or online | Done 2026-12-22 |
+| Hit the spot (land where the other giant did) | Done 2026-12-22 |
+| Arm control before release (#8) | On hold |
+| Siege (Angry Birds mode) | Done 2026-12-22 |
+| Tutorial and 1.1 polish | Done 2026-12-22 |
 | Hedgehog Launch mode (upgrade shop) | Now the core loop |
 
 ## 7. Inspiration
