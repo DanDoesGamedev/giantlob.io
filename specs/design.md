@@ -76,6 +76,7 @@ New weather = a data row, plus an `fx` drawing in `WEATHER_FX` if it needs a new
 | `data/landmarks.json` | a place on the ground | `id`, `name`, `at` (m), `bonus`, `shape`, `color`, `goal`, `water` (width in m: splash zone) |
 | `data/sky.json` | a kind of thing in the air | `id`, `kind` (`cloud`, `bird`), `from`/`to`/`gap` (m), `y` band; clouds: `w`, `h`, `glide_s`, `sink`; birds: `r`, `speed`, `bob`, `keep`, `knock` |
 | `data/fx.json` | a particle preset | fields listed in `fx.js` (copied from the template's `stack/art/.core`) |
+| `data/audio.json` | `sfx`: a sound (synth `layers`, optional `file`); `music`: a track (bpm, `parts` of 16th notes, drums) | see `audio.js`; objects name theirs in `sounds: { fly, hit }` |
 | `data/weather.json` | a day condition | `id`, `name`, `weight` (roll chance), `from_day`, `wind_range` [min, max], `g_mult`, `drag_mult`, `gust` (`amp`, `period`; optional), `sky_top`, `sky_bottom`, `fx`, `hint` |
 
 ```json
@@ -156,6 +157,7 @@ flowchart LR
 | First 6 extra objects | Done 2026-12-22 (12 objects, best angles 4-71°) |
 | Signature moves (splat, explode, spear, one big bounce, peasant drop) | Done 2026-12-22 |
 | Sky and water (clouds, birds, no bounces on water) | Done 2026-12-22 |
+| Audio (browser synth; real recordings in #19) | Done 2026-12-22 |
 | Juice (impact particles, readable arm, wind-up and swing, shake) | Done 2026-12-22 |
 | Balance pass + difficulty bot | Done 2026-12-22 (needs Dan's playtest) |
 | Weather rounds | Done 2026-12-22 |

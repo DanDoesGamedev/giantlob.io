@@ -36,3 +36,5 @@ Newest at the bottom. Never edit an old entry; add a new one that supersedes it.
 | 2026-12-22 | Difficulty is tested by a **bot** at three skill levels (`tests/bot.mjs`, `npm run balance`) | Balance can be re-checked after any data change without a human playthrough |  |
 | 2026-12-22 | Particles reuse the template's `stack/art/.core/fx.js` (copied as `fx.js`) with presets in `data/fx.json`; the rest of the art modules aren't used | The game draws flat shapes, not images, so only the particle engine earns its place (#15) |  |
 | 2026-12-22 | Screen shake is off when the device asks for reduced motion | Accessibility |  |
+| 2026-12-22 | All sound is **synthesised in the browser** (`audio.js` + `data/audio.json`), music included. Original tunes, no files. A row can name a `file` later and keeps its synth as fallback | Dan's call (#14); generated, recorded or asset-pack audio is #19 |  |
+| 2026-12-22 | Settings (mute, volumes) live in their own storage key | Resetting progress must not reset them |  |
