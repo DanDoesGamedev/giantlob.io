@@ -1,0 +1,26 @@
+{
+  "cell": 5,
+  "blast_cells": 1.7,
+  "blast_damage": 3,
+  "levels": { "arms": 0, "hands": 3 },
+  "kinds": {
+    "w": { "name": "wood", "hp": 1, "color": "#a9743f" },
+    "b": { "name": "brick", "hp": 2, "color": "#b0523c" },
+    "s": { "name": "stone", "hp": 4, "color": "#8b909c" },
+    "G": { "name": "banner", "hp": 1, "color": "#fbbf24", "goal": true }
+  },
+  "list": [
+    { "id": "shed", "name": "Garden shed", "at": 55, "wind": 0, "objects": ["rock", "haystack"],
+      "map": [".G.", "www", "w.w"] },
+    { "id": "chimneys", "name": "Twin chimneys", "at": 60, "wind": 0, "objects": ["tree", "rock"],
+      "map": ["G....", "b....", "b...G", "b...b", "s...s"] },
+    { "id": "gate", "name": "Gatehouse", "at": 60, "wind": -4, "objects": ["rock", "tree", "wagon"],
+      "map": ["G...G", "wwwww", "b...b", "s...s"] },
+    { "id": "wall", "name": "Behind the wall", "at": 50, "wind": 0, "objects": ["cow", "haystack", "rock"],
+      "map": ["s....", "s....", "s....", "s.G.G", "s.b.b"] },
+    { "id": "powder", "name": "Powder store", "at": 65, "wind": 6, "objects": ["person", "bell", "knight"],
+      "map": ["..s..", ".sss.", ".bGb.", "sssss"] },
+    { "id": "keep", "name": "The keep", "at": 55, "wind": -6, "objects": ["tower", "person", "house", "bell"],
+      "map": ["..G...", "..s..G", "s.ssss", "sGbbGs", "ssssss"] }
+  ]
+}
