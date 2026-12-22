@@ -63,6 +63,14 @@ New weather = a data row, plus an `fx` drawing in `WEATHER_FX` if it needs a new
 - Placed from the day number (`placeSky`), passed to `simulate()` as `env`, so flights stay pure and testable.
 - **Scout strip** under the HUD while aiming: clouds, birds, water, landmarks and the last throw's arc.
 
+### Modes
+A mode is an object in `game.js` with `seed()`, `hud()`, `land()` and `shop`; the throw itself is shared. Pure rules are in `modes.js`.
+
+| Mode | Rules |
+|---|---|
+| **Campaign** | Coins, shop, landmarks, the sea. The only mode that is saved |
+| **Daily lob** | Three set objects with set upgrades (`data/daily.json`); weather and sky from the date. Best distance and a share line. Replay as often as you like |
+
 ### Edge cases
 - Object leaves the screen → camera follows; the ruler scrolls.
 - Throw backwards → counts as 0 (and is funny).
@@ -77,6 +85,7 @@ New weather = a data row, plus an `fx` drawing in `WEATHER_FX` if it needs a new
 | `data/sky.json` | a kind of thing in the air | `id`, `kind` (`cloud`, `bird`), `from`/`to`/`gap` (m), `y` band; clouds: `w`, `h`, `glide_s`, `sink`; birds: `r`, `speed`, `bob`, `keep`, `knock` |
 | `data/fx.json` | a particle preset | fields listed in `fx.js` (copied from the template's `stack/art/.core`) |
 | `data/audio.json` | `sfx`: a sound (synth `layers`, optional `file`); `music`: a track (bpm, `parts` of 16th notes, drums) | see `audio.js`; objects name theirs in `sounds: { fly, hit }` |
+| `data/daily.json` | the daily lob's rules | `throws`, `levels` (upgrades everyone gets) |
 | `data/story.json` | the Council of Giants: `council` (faces), `intro`, `landmarks` (one line each), `ending` | `who`, `text` (max 90 characters) |
 | `data/weather.json` | a day condition | `id`, `name`, `weight` (roll chance), `from_day`, `wind_range` [min, max], `g_mult`, `drag_mult`, `gust` (`amp`, `period`; optional), `sky_top`, `sky_bottom`, `fx`, `hint` |
 
@@ -164,7 +173,7 @@ flowchart LR
 | Balance pass + difficulty bot | Done 2026-12-22 (needs Dan's playtest) |
 | Weather rounds | Done 2026-12-22 |
 | In-flight nudge (one tap boost or flap) | Idea: the lever these games use to stay interesting |
-| Daily seed leaderboard (localStorage) | Pending |
+| Daily lob (seeded, best in localStorage, share line) | Done 2026-12-22 |
 | 2p hotseat mode | Future (own issue) |
 | Second giant throws at the first's landing spot | Pending |
 | Arm control before release | Not planned (risk: rabbit hole) |

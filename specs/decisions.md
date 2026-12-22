@@ -39,3 +39,5 @@ Newest at the bottom. Never edit an old entry; add a new one that supersedes it.
 | 2026-12-22 | All sound is **synthesised in the browser** (`audio.js` + `data/audio.json`), music included. Original tunes, no files. A row can name a `file` later and keeps its synth as fallback | Dan's call (#14); generated, recorded or asset-pack audio is #19 |  |
 | 2026-12-22 | Settings (mute, volumes) live in their own storage key | Resetting progress must not reset them |  |
 | 2026-12-22 | The council's insult: *"You're a wimp! You've arms like a wobbly wimply wobble!"* | Dan's line (#16) |  |
+| 2026-12-22 | Daily lob: 3 throws, fixed upgrades, date = the player's local date, unlimited retries | Same throws for everyone on that date; retries keep it friendly since there is no online board (#6) |  |
+| 2026-12-22 | Modes share one throw loop through a small mode object (`seed`, `hud`, `land`, `shop`) | Four modes are coming; the campaign code stays the same for all |  |

@@ -177,7 +177,7 @@ test('each weather changes the best angle for at least a third of the objects', 
 });
 
 test('objects: every row is complete and drawable', () => {
-  const keys = ['id', 'name', 'cost', 'launch', 'drag', 'g_mult', 'bounce', 'skid', 'slide_friction', 'spin', 'size', 'sprite', 'color', 'hint'];
+  const keys = ['id', 'name', 'cost', 'launch', 'drag', 'g_mult', 'bounce', 'skid', 'slide_friction', 'spin', 'size', 'sprite', 'color', 'hint', 'emoji'];
   assert.equal(O[0].cost, 0, 'first object is free');
   for (const o of O) {
     for (const k of keys) assert.ok(k in o, `${o.id} missing ${k}`);
