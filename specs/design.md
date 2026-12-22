@@ -106,7 +106,18 @@ Sprites and landmark shapes are **flat shapes** keyed by name in `game.js` (`SPR
 - `release`: `id` (which object comes out), `as` (field overrides for it), `forward[]` (× house speed) and `up[]` (m/s added), one entry per piece.
 - **Distance = the furthest piece** (Dan, 2026-12-22).
 
-Tests enforce: best angles ≥5° apart, and every bought object beats the rock on day 1. Tuned by grid search on start angle, start distance and maxed distance.
+Tests enforce: best angles ≥5° apart, and the balance rules below.
+
+### Balance (checked by a bot, `tests/bot.mjs`)
+The bot plays the whole campaign at three skill levels (aim and timing errors) and always buys the cheapest thing. `npm run balance` prints the report; `tests/balance.test.mjs` fails if a rule breaks.
+
+| Rule | Limit |
+|---|---|
+| Price order = value order | Each object's **typical** throw beats every cheaper one at the upgrades you'd own when you can afford it |
+| Time to the sea | Skilled ≥ day 15, typical day 25-45, clumsy ≤ day 60 |
+| No dead stretches | Something to buy at least every 5 days before the sea |
+| Every object matters | Each is the bot's best throw at some point |
+| Steady hands is worth it | Maxed: typical throws ≥4% further for a clumsy player |
 
 ### Tunables (`data/tunables.json`)
 
@@ -114,7 +125,7 @@ Tests enforce: best angles ≥5° apart, and every bought object beats the rock 
 |---|---|---|
 | `gravity` | base gravity | 9.8 |
 | `power_max` | top launch speed (m/s) before upgrades | 40 |
-| `meter_period_ms` | time from 0 to full power | 900 |
+| `meter_period_ms` | time from 0 to full power (*Steady hands* slows it back to 900) | 500 |
 | `coin_per_m` | coins per metre | 0.5 |
 | `playback_speed`, `fast_forward` | flight replay speed, hold-to-skip multiplier | 3, 4 |
 
@@ -144,6 +155,7 @@ flowchart LR
 | First 6 extra objects | Done 2026-12-22 (12 objects, best angles 4-71°) |
 | Signature moves (splat, explode, spear, one big bounce, peasant drop) | Done 2026-12-22 |
 | Sky and water (clouds, birds, no bounces on water) | Done 2026-12-22 |
+| Balance pass + difficulty bot | Done 2026-12-22 (needs Dan's playtest) |
 | Weather rounds | Done 2026-12-22 |
 | In-flight nudge (one tap boost or flap) | Idea: the lever these games use to stay interesting |
 | Daily seed leaderboard (localStorage) | Pending |
@@ -166,7 +178,7 @@ flowchart LR
 ## 8. Open questions
 
 - [x] Best-of-3 or total distance? → best single throw (Dan, 2026-12-05)
-- [ ] Coins per throw feel right? First upgrade is 1 throw away; the house is ~25 days in → playtest
+- [ ] Coins per throw feel right? First upgrade is 1 throw away; the bot buys the house around day 40 → playtest
 - [x] Does landing in the sea need a splash/skim rule? → yes, splash and stop, same as the river (2026-12-22)
 - [ ] Is the second giant *catching* (the picture) more fun than throwing further? → idea for the "throws at landing spot" issue
 

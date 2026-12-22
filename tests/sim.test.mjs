@@ -48,12 +48,6 @@ test('every object wants a different throw: best start angles at least 5° apart
   for (let i = 1; i < angles.length; i++) assert.ok(angles[i][1] - angles[i - 1][1] >= 5, `${angles[i - 1][0]} ${angles[i - 1][1]}° vs ${angles[i][0]} ${angles[i][1]}°`);
 });
 
-test('every bought object beats the rock on day 1', () => {
-  const best = o => Math.max(...Array.from({ length: 86 }, (_, a) => simulate({ angle: a, power: 1, wind: 0 }, o, T).distance));
-  const rock = best(O[0]);
-  for (const o of O.slice(1)) assert.ok(best(o) > rock, `${o.id} ${best(o)} vs rock ${rock}`);
-});
-
 const at1 = (id, angle = 35) => simulate({ angle, power: 1, wind: 0 }, OBJS[id], T);
 
 test('tree is a spear: it points the way it flies and lies flat at the end', () => {
@@ -117,8 +111,8 @@ test('river: no bounces after it, and sliding in stops too', () => {
 test('a cloud lengthens a flight, a bird shortens it', () => {
   for (const o of O) {
     const t = { angle: 45, power: 1, wind: 0 }, clear = simulate(t, o, T);
-    const i = Math.floor(clear.path.length * 0.3), [x, y] = clear.path[i];
-    if (y < 8) continue;
+    // Meet it on the way down, before the first landing.
+    const i = Math.floor(clear.path.findIndex(p => p[1] === clear.maxY) * 1.2), [x, y] = clear.path[i];
     const c = simulate(t, o, T, NO_MODS, cloudAt(x, y));
     assert.ok(c.events.some(e => e.type === 'cloud'), o.id);
     assert.ok(c.landX > clear.landX, `${o.id} glides further`);

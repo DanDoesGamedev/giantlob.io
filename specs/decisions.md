@@ -31,3 +31,6 @@ Newest at the bottom. Never edit an old entry; add a new one that supersedes it.
 | 2026-12-22 | **Scout strip** under the HUD while aiming (clouds, birds, water, last arc) | Clouds sit far outside the aiming view; without a map nobody could aim for one |  |
 | 2026-12-22 | Weather rows also scale drag (gale 1.5×, storm 1.8×) | At normal drag even a 24 m/s wind barely moves dense objects; more drag makes every weather change the best angle (#5) |  |
 | 2026-12-22 | Weather unlocks by day (`from_day`): days 1-3 are always calm | New players learn the throw before conditions change |  |
+| 2026-12-22 | Power meter 900 → 500 ms; *Steady hands* tops out at 1.8× (back to 900 ms) | Playtest: too slow, so Steady hands wasn't worth buying (#12) |  |
+| 2026-12-22 | Object prices re-ordered and compressed (tree 50 … house 1,600); every object re-tuned so price order = value order **at the upgrades you own when you can afford it** | Playtest: dearer objects felt worse. The bot confirmed 7 of 11 were | Prices and balance flag entries (2026-12-05) |
+| 2026-12-22 | Difficulty is tested by a **bot** at three skill levels (`tests/bot.mjs`, `npm run balance`) | Balance can be re-checked after any data change without a human playthrough |  |

@@ -12,7 +12,7 @@
   "angle_min": 0,
   "angle_max": 85,
   "angle_default": 40,
-  "meter_period_ms": 900,
+  "meter_period_ms": 500,
   "bounce_min_speed": 3,
   "bounce_cap": 0.9,
   "stop_speed": 0.4,
