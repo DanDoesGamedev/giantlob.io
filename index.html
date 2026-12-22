@@ -55,6 +55,8 @@
     .actions button { flex: 1; }
     .actions .gold { border-color: var(--gold); background: #3a2a05; }
     h3 { margin: 14px 0 2px; font-size: 14px; text-transform: uppercase; letter-spacing: .08em; opacity: .7; }
+    .modes { display: grid; grid-template-columns: 1fr 1fr; }
+    .modes small { display: block; opacity: .7; }
     .share { padding: 8px 10px; border: 1px dashed var(--line); border-radius: 8px; -webkit-user-select: text; user-select: text; }
     .ddgd-quit { flex: 1; margin: 0; }
     .reset { background: none !important; border-color: #f87171 !important; color: #f87171; }
@@ -74,7 +76,7 @@
     <p><b>Drag</b> to aim. <b>Hold</b> for power (it goes up <i>and</i> down). <b>Let go</b> to throw.</p>
     <p>Coins buy bigger arms and better things to throw.</p>
     <div class="actions"><button id="play" class="gold">Play</button></div>
-    <div class="actions modes"><button id="daily">Daily lob</button></div>
+    <div class="actions modes"><button id="daily">Daily lob</button><button id="target">Hit the spot <small>2 players</small></button></div>
     <div class="actions"><a class="ddgd-quit" href="/">Quit game</a></div>
   </div></div>
 

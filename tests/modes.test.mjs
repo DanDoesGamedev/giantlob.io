@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rollDay, placeSky } from '../sim.js';
-import { dateKey, seedFrom, dailyPlan, shareLine } from '../modes.js';
+import { dateKey, seedFrom, dailyPlan, shareLine, targetTurns, missBy, winnerOf } from '../modes.js';
 import { O, U, W, SKY } from './bot.mjs';
 import { readFileSync } from 'node:fs';
 const J = f => JSON.parse(readFileSync(new URL(`../data/${f}.json`, import.meta.url), 'utf8'));
@@ -22,4 +22,12 @@ test('daily: date key and share line', () => {
   assert.equal(dateKey(new Date(2026, 11, 4)), '2026-12-04');
   assert.equal(shareLine('2026-12-04', 411.6, ['🐄', '🏠', '🌲']), 'Giant Lob 2026-12-04 · 412m 🐄🏠🌲');
   assert.notEqual(seedFrom('2026-12-04'), seedFrom('2026-12-05'));
+});
+
+test('hit the spot: both players set and chase equally, smallest miss wins', () => {
+  const turns = targetTurns(J('target').rounds);
+  for (const role of ['set', 'chase']) assert.equal(turns.filter(([p, r]) => p === 0 && r === role).length, turns.filter(([p, r]) => p === 1 && r === role).length);
+  turns.forEach(([p, r], i) => { if (r === 'chase') assert.deepEqual(turns[i - 1], [1 - p, 'set'], 'you chase the other player'); });
+  assert.equal(missBy(200, 187.4), 12.6); assert.equal(missBy(200, 212.6), 12.6);
+  assert.equal(winnerOf([10, 20]), 0); assert.equal(winnerOf([10, 20], -1), 1); assert.equal(winnerOf([5, 5]), -1);
 });

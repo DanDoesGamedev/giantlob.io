@@ -20,3 +20,10 @@ export function pickObjects(seed, objects, count) {
 export const dailyPlan = (key, objects, count) => { const seed = seedFrom(key); return { key, seed, objects: pickObjects(seed, objects, count) }; };
 
 export const shareLine = (key, best, emojis) => `Giant Lob ${key} · ${Math.round(best)}m ${emojis.join('')}`;
+
+// ---------- Hit the spot ----------
+// Turn order for `rounds` rounds: each round, both players set a spot once and chase one once.
+export const targetTurns = rounds => Array.from({ length: rounds }, () => [[0, 'set'], [1, 'chase'], [1, 'set'], [0, 'chase']]).flat();
+export const missBy = (spot, dist) => Math.round(Math.abs(spot - dist) * 10) / 10;
+// Lowest wins (`sign` 1) or highest wins (`sign` -1). Returns the player index, or -1 for a draw.
+export const winnerOf = ([a, b], sign = 1) => (a === b ? -1 : (a - b) * sign < 0 ? 0 : 1);

@@ -41,3 +41,4 @@ Newest at the bottom. Never edit an old entry; add a new one that supersedes it.
 | 2026-12-22 | The council's insult: *"You're a wimp! You've arms like a wobbly wimply wobble!"* | Dan's line (#16) |  |
 | 2026-12-22 | Daily lob: 3 throws, fixed upgrades, date = the player's local date, unlimited retries | Same throws for everyone on that date; retries keep it friendly since there is no online board (#6) |  |
 | 2026-12-22 | Modes share one throw loop through a small mode object (`seed`, `hud`, `land`, `shop`) | Four modes are coming; the campaign code stays the same for all |  |
+| 2026-12-22 | Hit the spot: one chase throw per spot, a different object from the setter's, same weather and sky, 2 spots each, smallest total miss wins | Reusing the same object and power would be copying; equal turns keep it fair (#7) |  |
