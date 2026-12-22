@@ -232,3 +232,10 @@ test('audio: every sound the game asks for exists and every row is playable', ()
   }
   for (const [k, tr] of Object.entries(A.music)) for (const p of tr.parts) assert.equal(p.notes.length % 16, 0, `${k} has whole bars`);
 });
+
+test('story: a line for every landmark, an intro and an ending, all from known elders', () => {
+  const S = J('story'), ids = S.council.map(c => c.id);
+  assert.deepEqual(Object.keys(S.landmarks), L.map(l => l.id));
+  for (const l of [...S.intro, ...Object.values(S.landmarks), ...S.ending]) { assert.ok(ids.includes(l.who), l.who); assert.ok(l.text.length <= 90, `too long for a phone: ${l.text}`); }
+  assert.ok(S.intro.length && S.ending.length);
+});
