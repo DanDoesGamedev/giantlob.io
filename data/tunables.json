@@ -34,5 +34,6 @@
   "art_max_particles": 220,
   "fx_full_speed": 45,
   "shake_px": 9,
+  "min_object_px": 16,
   "swing_s": 0.22
 }
