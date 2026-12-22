@@ -1,10 +1,11 @@
 // Giant Lob: view, input, progression. Flight maths lives in sim.js; content in data/*.json.
 import { simulate, meter, rollDay, modsFrom, placeSky, birdAt, waterFrom } from './sim.js';
+import { dateKey, dailyPlan, shareLine } from './modes.js';
 import { createFx } from './fx.js';
 import { createAudio } from './audio.js';
 
 const load = f => fetch(`data/${f}.json`).then(r => r.json());
-const [T, OBJECTS, UPGRADES, LANDMARKS, SKY, WEATHER, FX, AUDIO, STORY] = await Promise.all(['tunables', 'objects', 'upgrades', 'landmarks', 'sky', 'weather', 'fx', 'audio', 'story'].map(load));
+const [T, OBJECTS, UPGRADES, LANDMARKS, SKY, WEATHER, FX, AUDIO, STORY, DAILY] = await Promise.all(['tunables', 'objects', 'upgrades', 'landmarks', 'sky', 'weather', 'fx', 'audio', 'story', 'daily'].map(load));
 const OBJ = Object.fromEntries(OBJECTS.map(o => [o.id, o]));
 
 const canvas = document.getElementById('game');
@@ -17,7 +18,9 @@ const SAVE_KEY = 'giantlob.v1';
 const fresh = () => ({ coins: 0, best: 0, day: 1, levels: {}, unlocked: [OBJECTS[0].id], landmarks: [], won: false, selected: OBJECTS[0].id, last: null });
 let save = fresh();
 try { save = { ...save, ...JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') }; } catch { /* storage blocked */ }
-const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* storage blocked */ } };
+// The player whose turn it is. In the campaign that is the save itself; other modes use their own.
+let P = save;
+const persist = () => { if (P !== save) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* storage blocked */ } };
 
 // ---------- Settings: kept apart from the save, so a progress reset leaves them alone ----------
 const SET_KEY = 'giantlob.settings';
@@ -31,15 +34,35 @@ function setSetting(key, value) {
 // The first tap or key unlocks sound (needed on phones).
 for (const type of ['pointerdown', 'pointerup', 'keydown']) addEventListener(type, () => audio.unlock(), { capture: true });
 
-const mods = () => modsFrom(UPGRADES, save.levels);
+const mods = () => modsFrom(UPGRADES, P.levels);
+// ---------- Modes: how a throw is set up and what happens when it lands ----------
+//   seed()   { seed, day } for weather and sky     hud()   chips shown top right
+//   land()   called once when everything has stopped (usually ends in a result card)
+//   shop     whether coins and the shop exist
+const solo = {
+  shop: true,
+  seed: () => ({ seed: P.day, day: P.day }),
+  hud() {
+    const nl = nextLandmark();
+    return `<span class="chip gold">Coins <b>${fmt(P.coins)}</b></span>
+    <span class="chip">Best <b>${fmt(P.best)} m</b></span>
+    <span class="chip">Day <b>${P.day}</b></span>
+    ${weatherChip()}
+    ${nl ? `<span class="chip">Next <b>${nl.name} ${fmt(nl.at)} m</b></span>` : ''}`;
+  },
+  land() { const rw = reward(flight.sim.distance); applyReward(rw); showResult(rw); },
+};
+let mode = solo;
+// A player for modes without a campaign: fixed upgrades, chosen objects, nothing saved.
+const guest = (o = {}) => ({ ...fresh(), landmarks: LANDMARKS.map(l => l.id), ...o });
+
 let wind, env;
 // Everything the day seed decides: weather, wind and what is in the sky.
 function newDay() {
-  const d = rollDay(save.day, WEATHER, mods(), save.day);
+  const { seed, day } = mode.seed(), d = rollDay(seed, WEATHER, mods(), day);
   wind = d.wind;
-  env = { ...placeSky(save.day, SKY), water: waterFrom(LANDMARKS), weather: d.weather, gust: d.gust };
+  env = { ...placeSky(seed, SKY), water: waterFrom(LANDMARKS), weather: d.weather, gust: d.gust };
 }
-newDay();
 
 // ---------- State ----------
 let state = 'title';          // title | aim | charge | flight | result | shop
@@ -109,14 +132,14 @@ function startCharge() { state = 'charge'; chargeStart = performance.now(); powe
 
 function release() {
   press = null;
-  const obj = OBJ[save.selected];
+  const obj = OBJ[P.selected];
   const sim = simulate({ angle, power, wind }, obj, T, mods(), OBJ, env);
   // Frames to play: the thrown object, plus anything it releases on the way.
   const frames = Math.max(sim.path.length, ...sim.pieces.map(p => p.from + p.path.length));
   // Everything that happens on the way, in playback order.
   const events = [{ obj, f: sim, from: 0 }, ...sim.pieces.map(p => ({ obj: p.obj, f: p, from: p.from }))]
     .flatMap(q => q.f.events.map(e => ({ ...e, i: e.i + q.from, obj: q.obj }))).sort((a, b) => a.i - b.i);
-  flight = { sim, obj, idx: 0, frames, events, next: 0, reward: reward(sim.distance), done: 0 };
+  flight = { sim, obj, idx: 0, frames, events, next: 0, done: 0 };
   swing = { from: armAngle(), t: 0 };
   const a = (angle * Math.PI) / 180;
   audio.play('throw');
@@ -132,62 +155,60 @@ function release() {
 
 // ---------- Progression ----------
 function reward(dist) {
-  const passed = LANDMARKS.filter(l => dist >= l.at && !save.landmarks.includes(l.id));
+  const passed = LANDMARKS.filter(l => dist >= l.at && !P.landmarks.includes(l.id));
   const coins = Math.floor(dist * T.coin_per_m);
   const bonus = passed.reduce((s, l) => s + l.bonus, 0);
-  return { dist, coins, bonus, passed, record: dist > save.best, won: passed.some(l => l.goal) };
+  return { dist, coins, bonus, passed, record: dist > P.best, won: passed.some(l => l.goal) };
 }
 
 function applyReward(r) {
-  save.coins += r.coins + r.bonus;
-  save.landmarks.push(...r.passed.map(l => l.id));
-  if (r.record) save.best = r.dist;
-  if (r.won) save.won = true;
-  save.last = r.dist;
-  save.day += 1;
+  P.coins += r.coins + r.bonus;
+  P.landmarks.push(...r.passed.map(l => l.id));
+  if (r.record) P.best = r.dist;
+  if (r.won) P.won = true;
+  P.last = r.dist;
+  P.day += 1;
   persist();
 }
 
 function buyUpgrade(id) {
-  const u = UPGRADES.find(x => x.id === id), lv = save.levels[id] || 0, cost = u.costs[lv];
-  if (cost === undefined || save.coins < cost) return;
-  audio.play('buy'); save.coins -= cost; save.levels[id] = lv + 1;
+  const u = UPGRADES.find(x => x.id === id), lv = P.levels[id] || 0, cost = u.costs[lv];
+  if (cost === undefined || P.coins < cost) return;
+  audio.play('buy'); P.coins -= cost; P.levels[id] = lv + 1;
   if (u.stat === 'wind_bias') newDay();
   persist(); renderShop();
 }
 
 function unlock(id) {
   const o = OBJ[id];
-  if (save.unlocked.includes(id) || save.coins < o.cost) return;
-  audio.play('buy'); save.coins -= o.cost; save.unlocked.push(id); save.selected = id;
+  if (P.unlocked.includes(id) || P.coins < o.cost) return;
+  audio.play('buy'); P.coins -= o.cost; P.unlocked.push(id); P.selected = id;
   persist(); renderShop();
 }
 
 // ---------- DOM UI ----------
 const fmt = n => Math.round(n).toLocaleString('en-GB');
-const nextLandmark = () => LANDMARKS.find(l => !save.landmarks.includes(l.id));
+const nextLandmark = () => LANDMARKS.find(l => !P.landmarks.includes(l.id));
+
+function weatherChip() {
+  const arrow = wind > 0.05 ? '→' : wind < -0.05 ? '←' : '·';
+  return `<span class="chip">${env.weather.name} <b>${arrow} ${Math.abs(wind).toFixed(1)}${env.gust ? ` ±${env.gust.amp}` : ''}</b></span>`;
+}
 
 function ui() {
   audio.music(state === 'flight' ? 'epic' : 'calm');
-  const nl = nextLandmark();
-  const arrow = wind > 0.05 ? '→' : wind < -0.05 ? '←' : '·';
-  hud.innerHTML = `
-    <span class="chip gold">Coins <b>${fmt(save.coins)}</b></span>
-    <span class="chip">Best <b>${fmt(save.best)} m</b></span>
-    <span class="chip">Day <b>${save.day}</b></span>
-    <span class="chip">${env.weather.name} <b>${arrow} ${Math.abs(wind).toFixed(1)}${env.gust ? ` ±${env.gust.amp}` : ''}</b></span>
-    ${nl ? `<span class="chip">Next <b>${nl.name} ${fmt(nl.at)} m</b></span>` : ''}
+  hud.innerHTML = `${mode.hud()}
     <button class="chip" id="mute" aria-label="${settings.mute ? 'Sound off' : 'Sound on'}">${settings.mute ? '🔇' : '🔊'}</button>`;
 
   const aiming = state === 'aim' || state === 'charge';
   bar.style.display = state === 'aim' ? 'flex' : 'none';
   if (state === 'aim') {
-    bar.innerHTML = save.unlocked.map(id => `<button data-obj="${id}" class="${id === save.selected ? 'on' : ''}">${OBJ[id].name}</button>`).join('')
-      + `<button class="shop" data-shop>Shop</button>`;
+    bar.innerHTML = P.unlocked.map(id => `<button data-obj="${id}" class="${id === P.selected ? 'on' : ''}">${OBJ[id].name}</button>`).join('')
+      + (mode.shop ? `<button class="shop" data-shop>Shop</button>` : '');
   }
   hint.style.display = aiming || state === 'flight' ? 'block' : 'none';
   hint.textContent = state === 'flight' ? 'Hold to fast-forward'
-    : `${env.weather.hint ? `${env.weather.name}! ${env.weather.hint} ` : ''}${OBJ[save.selected].hint} Drag to aim · hold for power · let go`;
+    : `${env.weather.hint ? `${env.weather.name}! ${env.weather.hint} ` : ''}${OBJ[P.selected].hint} Drag to aim · hold for power · let go`;
 
   $('title').classList.toggle('show', state === 'title');
   $('result').classList.toggle('show', state === 'result');
@@ -197,10 +218,74 @@ function ui() {
 hud.addEventListener('click', e => { if (e.target.closest('#mute')) { setSetting('mute', !settings.mute); ui(); } });
 bar.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.obj) { save.selected = b.dataset.obj; audio.play('click'); persist(); ui(); }
+  if (b.dataset.obj) { P.selected = b.dataset.obj; audio.play('click'); persist(); ui(); }
   if ('shop' in b.dataset) openShop();
 });
-$('play').addEventListener('click', () => { state = 'aim'; ui(); });
+$('play').addEventListener('click', () => startMode(solo, save));
+$('daily').addEventListener('click', () => startMode(daily));
+
+function startMode(m, player) {
+  mode = m; lastArc = null; flight = null;
+  if (player) P = player;
+  m.start?.();
+  toAim();
+}
+function toTitle() { mode = solo; P = save; flight = null; lastArc = null; press = null; state = 'title'; newDay(); resetCam(); ui(); }
+
+// Fill the result card. `actions`: [label, handler, class?] per button.
+function showCard(html, actions) {
+  $('resultCard').innerHTML = `${html}<div class="actions">${actions.map(([label, , cls], i) => `<button data-i="${i}" class="${cls || ''}">${label}</button>`).join('')}</div>`;
+  $('resultCard').querySelectorAll('[data-i]').forEach(b => { b.onclick = () => actions[b.dataset.i][1](b); });
+  state = 'result'; ui();
+}
+const throwLine = () => `<p>${flight.obj.name} · ${Math.round(flight.sim.maxY)} m high · ${flight.sim.bounces} bounce${flight.sim.bounces === 1 ? '' : 's'}</p>
+    ${flightNotes(flight.sim)}
+    ${flight.sim.lead >= 0 ? `<p>A <b>${flight.sim.pieces[flight.sim.lead].obj.name.toLowerCase()}</b> got furthest</p>` : ''}`;
+
+// ---------- Daily lob: the same throws for everyone on the same date ----------
+const DAILY_KEY = 'giantlob.daily';
+let dailyBest = { key: '', best: 0 };
+try { dailyBest = { ...dailyBest, ...JSON.parse(localStorage.getItem(DAILY_KEY) || '{}') }; } catch { /* storage blocked */ }
+const bestToday = () => (dailyBest.key === dateKey() ? dailyBest.best : 0);
+
+const daily = {
+  start() {
+    this.plan = dailyPlan(dateKey(), OBJECTS, DAILY.throws); this.i = 0; this.dists = [];
+    P = guest({ levels: DAILY.levels });
+    this.next();
+  },
+  next() { const id = this.plan.objects[this.i]; P.unlocked = [id]; P.selected = id; },
+  seed() { return { seed: this.plan.seed + this.i, day: Infinity }; },
+  hud() {
+    return `<span class="chip gold">Daily <b>${this.plan.key}</b></span><span class="chip">Throw <b>${Math.min(this.i + 1, DAILY.throws)}/${DAILY.throws}</b></span>
+      <span class="chip">Best <b>${fmt(Math.max(0, ...this.dists))} m</b></span>${weatherChip()}`;
+  },
+  land() {
+    const d = flight.sim.distance; this.dists.push(d); P.last = d; P.best = Math.max(P.best, d); this.i++;
+    audio.play(d >= P.best ? 'record' : 'coin');
+    const head = `<h2>${this.i < DAILY.throws ? `Throw ${this.i} of ${DAILY.throws}` : `Daily lob ${this.plan.key}`}</h2>`;
+    if (this.i < DAILY.throws) {
+      const next = OBJ[this.plan.objects[this.i]];
+      showCard(`${head}<div class="big">${d.toFixed(1)} m</div>${throwLine()}<p>Next up: ${next.emoji} <b>${next.name}</b></p>`, [['Next throw', () => { this.next(); toAim(); }]]);
+      return;
+    }
+    const best = Math.max(...this.dists), record = best > bestToday();
+    if (record) { dailyBest = { key: this.plan.key, best }; try { localStorage.setItem(DAILY_KEY, JSON.stringify(dailyBest)); } catch { /* storage blocked */ } }
+    const line = shareLine(this.plan.key, best, this.plan.objects.map(id => OBJ[id].emoji));
+    showCard(`${head}<div class="big">${fmt(best)} m</div>
+      ${this.dists.map((x, i) => `<p>${OBJ[this.plan.objects[i]].emoji} ${OBJ[this.plan.objects[i]].name} <b>${x.toFixed(1)} m</b></p>`).join('')}
+      <p>${record ? 'Your best today!' : `Your best today: <b>${fmt(bestToday())} m</b>`} New throws tomorrow.</p><p class="share">${line}</p>`,
+    [['Share', b => share(line, b), 'gold'], ['Try again', () => startMode(daily)], ['Title', toTitle]]);
+  },
+};
+
+async function share(text, button) {
+  const url = 'https://dandoesgamedev.github.io/giantlob.io/';
+  try {
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) { await navigator.share({ text: `${text}\n${url}` }); return; }
+    await navigator.clipboard.writeText(`${text}\n${url}`); button.textContent = 'Copied!';
+  } catch (e) { if (e.name !== 'AbortError') button.textContent = 'Copy the line above'; }
+}
 
 // ---------- Story: the Council of Giants. All text is in data/story.json ----------
 const ELDERS = Object.fromEntries(STORY.council.map(c => [c.id, c]));
@@ -236,19 +321,13 @@ const flightNotes = sim => {
 function showResult(r) {
   audio.play(r.record ? 'record' : 'coin');
   const lines = r.passed.map(l => `<p>Passed <b>${l.name}</b> <span class="gold">+${fmt(l.bonus)}</span></p>`).join('');
-  $('resultCard').innerHTML = `
-    <h2>${r.won ? 'You reached the sea!' : r.record ? 'New record!' : `Day ${save.day - 1}`}</h2>
+  showCard(`<h2>${r.won ? 'You reached the sea!' : r.record ? 'New record!' : `Day ${P.day - 1}`}</h2>
     <div class="big">${r.dist.toFixed(1)} m</div>
-    <p>${flight.obj.name} · ${Math.round(flight.sim.maxY)} m high · ${flight.sim.bounces} bounce${flight.sim.bounces === 1 ? '' : 's'}</p>
-    ${flightNotes(flight.sim)}
-    ${flight.sim.lead >= 0 ? `<p>A <b>${flight.sim.pieces[flight.sim.lead].obj.name.toLowerCase()}</b> got furthest</p>` : ''}
+    ${throwLine()}
     <p>Distance <span class="gold">+${fmt(r.coins)}</span></p>
     ${lines}
-    ${r.passed.length ? quote(STORY.landmarks[r.passed.at(-1).id]) : ''}
-    <div class="actions"><button class="gold" id="toShop">Shop</button><button id="again">Throw again</button></div>`;
-  $('toShop').onclick = openShop;
-  $('again').onclick = toAim;
-  state = 'result'; ui();
+    ${r.passed.length ? quote(STORY.landmarks[r.passed.at(-1).id]) : ''}`,
+  [['Shop', openShop, 'gold'], ['Throw again', toAim]]);
   if (r.won) tell(STORY.ending);
 }
 
@@ -260,24 +339,24 @@ function openShop() { state = 'shop'; renderShop(); ui(); }
 let resetArmed = false;
 function renderShop() {
   const up = UPGRADES.map(u => {
-    const lv = save.levels[u.id] || 0, cost = u.costs[lv], max = cost === undefined;
+    const lv = P.levels[u.id] || 0, cost = u.costs[lv], max = cost === undefined;
     return `<div class="row"><div><b>${u.name}</b> <small>${u.desc} Level ${lv}/${u.costs.length}</small></div>
-      <button data-up="${u.id}" ${max || save.coins < cost ? 'disabled' : ''}>${max ? 'Max' : `Buy ${fmt(cost)}`}</button></div>`;
+      <button data-up="${u.id}" ${max || P.coins < cost ? 'disabled' : ''}>${max ? 'Max' : `Buy ${fmt(cost)}`}</button></div>`;
   }).join('');
   const obs = OBJECTS.filter(o => o.cost > 0).map(o => {
-    const own = save.unlocked.includes(o.id);
+    const own = P.unlocked.includes(o.id);
     return `<div class="row"><div><b>${o.name}</b> <small>${o.hint}</small></div>
-      <button data-unlock="${o.id}" ${own || save.coins < o.cost ? 'disabled' : ''}>${own ? 'Owned' : `Buy ${fmt(o.cost)}`}</button></div>`;
+      <button data-unlock="${o.id}" ${own || P.coins < o.cost ? 'disabled' : ''}>${own ? 'Owned' : `Buy ${fmt(o.cost)}`}</button></div>`;
   }).join('');
   $('shopCard').innerHTML = `
-    <h2>Shop</h2><p>Coins <b class="gold">${fmt(save.coins)}</b></p>
+    <h2>Shop</h2><p>Coins <b class="gold">${fmt(P.coins)}</b></p>
     <h3>Upgrades</h3>${up}<h3>Things to throw</h3>${obs}
     <div class="actions"><button id="shopDone">Throw</button></div>
     <div class="actions"><button class="reset" id="reset">${resetArmed ? 'Tap again to wipe everything' : 'Reset progress'}</button></div>`;
   $('shopDone').onclick = toAim;
   $('reset').onclick = () => {
     if (!resetArmed) { resetArmed = true; renderShop(); return; }
-    resetArmed = false; save = fresh(); newDay(); persist(); renderShop(); ui();
+    resetArmed = false; save = P = fresh(); newDay(); persist(); renderShop(); ui();
   };
   ui();
 }
@@ -468,7 +547,7 @@ function drawWorld(t) {
   for (const l of LANDMARKS) {
     if (l.at < left - 1e5 || l.at > right) continue;
     const h = SHAPES[l.shape]?.(l, t) ?? 6;
-    if (l.at > left) label(l.name, l.at, h + 3, save.landmarks.includes(l.id) ? '#9fb0d0' : '#ffffff');
+    if (l.at > left) label(l.name, l.at, h + 3, P.landmarks.includes(l.id) ? '#9fb0d0' : '#ffffff');
   }
 
   // Ruler
@@ -479,8 +558,8 @@ function drawWorld(t) {
 
   // Markers: best (gold) and last throw (cyan)
   const flag = (m, col, text) => { const x = sx(m); ctx.fillStyle = col; ctx.fillRect(x, gy - 34 * dpr, 2 * dpr, 34 * dpr); ctx.fillRect(x, gy - 34 * dpr, 14 * dpr, 9 * dpr); ctx.font = `600 ${11 * dpr}px system-ui`; ctx.textAlign = 'left'; ctx.fillText(text, x + 4 * dpr, gy - 38 * dpr); };
-  if (save.best > 0) flag(save.best, '#fbbf24', `Best ${fmt(save.best)} m`);
-  if (save.last && Math.abs(save.last - save.best) > 1) flag(save.last, '#22d3ee', `${fmt(save.last)} m`);
+  if (P.best > 0) flag(P.best, '#fbbf24', `Best ${fmt(P.best)} m`);
+  if (P.last && Math.abs(P.last - P.best) > 1) flag(P.last, '#22d3ee', `${fmt(P.last)} m`);
 }
 
 // ---------- Juice: particles and shake. View only, never touches the flight ----------
@@ -571,7 +650,7 @@ function drawSky() {
 let lastArc = null; // [x, y] points of the previous throw
 function drawScout() {
   const h = T.scout_height_px * dpr, x0 = 10 * dpr, w = W - 20 * dpr, y0 = Math.max(hud.getBoundingClientRect().bottom + 8, 60) * dpr; // clear of the HUD and the menu button
-  const range = Math.max(T.scout_min_m, save.best * 1.3), top = T.scout_top_m;
+  const range = Math.max(T.scout_min_m, P.best * 1.3), top = T.scout_top_m;
   const X = m => x0 + (m / range) * w, Y = m => y0 + h - 4 * dpr - (Math.min(m, top) / top) * (h - 8 * dpr);
   ctx.save();
   ctx.beginPath(); ctx.rect(x0, y0, w, h); ctx.fillStyle = '#070b18aa'; ctx.fill(); ctx.strokeStyle = '#22d3ee44'; ctx.lineWidth = dpr; ctx.stroke(); ctx.clip();
@@ -628,7 +707,7 @@ function frame(t) {
     cam.x += (xT - cam.x) * k;
     if (f.idx >= f.frames - 1) {
       f.done += dt;
-      if (f.done > 0.7) { applyReward(f.reward); showResult(f.reward); }
+      if (f.done > 0.7) mode.land();
     }
   }
 
@@ -642,7 +721,7 @@ function frame(t) {
   drawSky();
   const arm = armAngle(), held = state === 'aim' || state === 'charge' || state === 'title';
   drawGiant(arm);
-  if (held) { const o = OBJ[save.selected], [hx, hy] = handAt(arm); drawObject(o, hx + o.size * 0.25, hy - o.size * 0.2, 0); }
+  if (held) { const o = OBJ[P.selected], [hx, hy] = handAt(arm); drawObject(o, hx + o.size * 0.25, hy - o.size * 0.2, 0); }
   if (flight && (state === 'flight' || state === 'result')) {
     drawPiece(flight.obj, flight.sim, flight.idx);
     for (const p of flight.sim.pieces) drawPiece(p.obj, p, flight.idx);
@@ -654,18 +733,20 @@ function frame(t) {
   requestAnimationFrame(frame);
 }
 
+newDay();
 resize();
 ui();
 requestAnimationFrame(frame);
 
 // Test hook (used by local screenshot checks; harmless in play).
-window.__giantlob = { get state() { return state; }, get lastEvent() { return flight?.events[flight.next - 1]?.type; }, get save() { return save; }, T, audio, settings };
+window.__giantlob = { get state() { return state; }, get lastEvent() { return flight?.events[flight.next - 1]?.type; }, get save() { return save; }, get player() { return P; }, T, audio, settings };
 
 // Volume steps for the pause menu: each click moves to the next one.
 const nextStep = (v, steps) => steps[(steps.findIndex(s => Math.abs(s - v) < 0.01) + 1) % steps.length];
 const pct = v => (v ? `${Math.round(v * 100)}%` : 'off');
 window.DDGDMenu?.setup({
   playing: () => state !== 'title',
+  toTitle,
   settings: [
     { label: () => `Mute all: ${settings.mute ? 'on' : 'off'}`, click: () => { setSetting('mute', !settings.mute); ui(); } },
     { label: () => `Sound effects: ${pct(settings.sound)}`, click: () => setSetting('sound', nextStep(settings.sound, [1, 0.6, 0.3, 0])) },
