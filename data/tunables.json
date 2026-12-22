@@ -1,8 +1,6 @@
 {
   "background": "#070b18",
   "accent": "#22d3ee",
-  "sky_top": "#0b1430",
-  "sky_bottom": "#1d3a5f",
   "ground": "#2f5d3a",
   "ground_dark": "#21452a",
   "dt": 0.008333,
@@ -15,7 +13,6 @@
   "angle_max": 85,
   "angle_default": 40,
   "meter_period_ms": 900,
-  "wind_max": 6,
   "bounce_min_speed": 3,
   "bounce_cap": 0.9,
   "stop_speed": 0.4,

@@ -21,10 +21,17 @@ export function rng(seed) {
   };
 }
 
-export function rollWind(day, T, m = NO_MODS) {
-  const r = rng(day * 7919 + 13)();
-  const w = (r * 2 - 1) * T.wind_max + m.wind_bias;
-  return Math.round(Math.max(-T.wind_max, Math.min(T.wind_max, w)) * 10) / 10;
+// A day's weather and wind, from the rows in data/weather.json. Same seed, same weather.
+// Returns { weather, wind, gust }: wind is the steady part, gust (storms only) changes it mid-flight.
+// `day` decides which rows can appear (`from_day`), so a new player starts calm; it defaults to all of them.
+export function rollDay(seed, rows, m = NO_MODS, day = Infinity) {
+  const rand = rng(seed * 7919 + 13), open = rows.filter(w => day >= w.from_day);
+  let pick = rand() * open.reduce((s, w) => s + w.weight, 0);
+  const weather = open.find(w => (pick -= w.weight) < 0) || open[0];
+  const [lo, hi] = weather.wind_range;
+  const w = (lo + (hi - lo) * rand()) * (rand() < 0.5 ? -1 : 1) + m.wind_bias;
+  const wind = Math.round(Math.max(-hi, Math.min(hi, w)) * 10) / 10;
+  return { weather, wind, gust: weather.gust ? { ...weather.gust, phase: rand() * Math.PI * 2 } : null };
 }
 
 // Clouds and birds for a day, from the rows in data/sky.json. Same seed, same sky.
@@ -80,15 +87,17 @@ function fly(start, obj, T, m, wind, objs, env) {
   let rot = obj.align ? heading() : 0;
   const path = [[x, y, rot]], events = [];
   let maxY = y, bounces = 0, landX = null, slideFrom = null, sliding = false, apex = false, steps = 0, pieces = [], end = 'stop';
-  const { clouds = [], birds = [], water = [] } = env, t0 = (start.from || 0) * dt, met = new Set();
+  const { clouds = [], birds = [], water = [], weather, gust } = env, t0 = (start.from || 0) * dt, met = new Set();
+  const gravity = T.gravity * (weather?.g_mult ?? 1), drag = obj.drag * (weather?.drag_mult ?? 1);
   const wet = () => water.some(([a, b]) => x >= a && x <= b);
   let glide = 0, sink = 0; // seconds of cloud glide left, and its capped sink speed
   const mark = (type, v) => events.push({ i: path.length, type, x, y, v });
 
   for (; steps < T.max_steps; steps++) {
     if (!sliding) {
-      vx += obj.drag * (wind - vx) * dt;
-      vy += (-T.gravity * obj.g_mult - obj.drag * vy) * dt;
+      const w = gust ? wind + gust.amp * Math.sin((2 * Math.PI * (t0 + steps * dt)) / gust.period + gust.phase) : wind;
+      vx += drag * (w - vx) * dt;
+      vy += (-gravity * obj.g_mult - drag * vy) * dt;
       if (obj.fall_max && vy < -obj.fall_max) vy = -obj.fall_max; // wool/sail: capped sink speed
       if (glide > 0 && vy < 0) { vy = Math.max(vy, -sink); glide -= dt; }
       x += vx * dt; y += vy * dt;
@@ -126,7 +135,7 @@ function fly(start, obj, T, m, wind, objs, env) {
         }
       }
     } else {
-      const dv = T.gravity * friction * dt;
+      const dv = gravity * friction * dt;
       if (Math.abs(vx) <= dv || Math.abs(vx) < T.stop_speed) { vx = 0; path.push([x, 0, rot]); break; }
       vx -= Math.sign(vx) * dv;
       x += vx * dt;
@@ -150,7 +159,7 @@ function afterImpact(obj, T, vx, vy, deg) {
 // Simulate one throw. Returns the sampled path [x, y, rot], the distance and stats.
 // `pieces` are objects released mid-flight (each a full flight, starting at path index `from`).
 // Distance = the furthest piece. `objs` (id → row) is needed for objects that release others.
-// `env` is the world on that day: { clouds, birds, water } (see placeSky, waterFrom).
+// `env` is the world on that day: { clouds, birds, water, weather, gust } (see placeSky, waterFrom, rollDay).
 export function simulate({ angle, power, wind }, obj, T, m = NO_MODS, objs = {}, env = {}) {
   const p = T.power_min_frac + (1 - T.power_min_frac) * Math.max(0, Math.min(1, power));
   const speed = T.power_max * m.power_mult * obj.launch * p;

@@ -1,8 +1,8 @@
 // Giant Lob: view, input, progression. Flight maths lives in sim.js; content in data/*.json.
-import { simulate, meter, rollWind, modsFrom, placeSky, birdAt, waterFrom } from './sim.js';
+import { simulate, meter, rollDay, modsFrom, placeSky, birdAt, waterFrom } from './sim.js';
 
 const load = f => fetch(`data/${f}.json`).then(r => r.json());
-const [T, OBJECTS, UPGRADES, LANDMARKS, SKY] = await Promise.all(['tunables', 'objects', 'upgrades', 'landmarks', 'sky'].map(load));
+const [T, OBJECTS, UPGRADES, LANDMARKS, SKY, WEATHER] = await Promise.all(['tunables', 'objects', 'upgrades', 'landmarks', 'sky', 'weather'].map(load));
 const OBJ = Object.fromEntries(OBJECTS.map(o => [o.id, o]));
 
 const canvas = document.getElementById('game');
@@ -19,10 +19,11 @@ const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save
 
 const mods = () => modsFrom(UPGRADES, save.levels);
 let wind, env;
-// Everything the day seed decides: the wind and what is in the sky.
+// Everything the day seed decides: weather, wind and what is in the sky.
 function newDay() {
-  wind = rollWind(save.day, T, mods());
-  env = { ...placeSky(save.day, SKY), water: waterFrom(LANDMARKS) };
+  const d = rollDay(save.day, WEATHER, mods(), save.day);
+  wind = d.wind;
+  env = { ...placeSky(save.day, SKY), water: waterFrom(LANDMARKS), weather: d.weather, gust: d.gust };
 }
 newDay();
 
@@ -148,7 +149,7 @@ function ui() {
     <span class="chip gold">Coins <b>${fmt(save.coins)}</b></span>
     <span class="chip">Best <b>${fmt(save.best)} m</b></span>
     <span class="chip">Day <b>${save.day}</b></span>
-    <span class="chip">Wind <b>${arrow} ${Math.abs(wind).toFixed(1)}</b></span>
+    <span class="chip">${env.weather.name} <b>${arrow} ${Math.abs(wind).toFixed(1)}${env.gust ? ` ±${env.gust.amp}` : ''}</b></span>
     ${nl ? `<span class="chip">Next <b>${nl.name} ${fmt(nl.at)} m</b></span>` : ''}`;
 
   const aiming = state === 'aim' || state === 'charge';
@@ -159,7 +160,7 @@ function ui() {
   }
   hint.style.display = aiming || state === 'flight' ? 'block' : 'none';
   hint.textContent = state === 'flight' ? 'Hold to fast-forward'
-    : `${OBJ[save.selected].hint} Drag to aim · hold for power · let go`;
+    : `${env.weather.hint ? `${env.weather.name}! ${env.weather.hint} ` : ''}${OBJ[save.selected].hint} Drag to aim · hold for power · let go`;
 
   $('title').classList.toggle('show', state === 'title');
   $('result').classList.toggle('show', state === 'result');
@@ -379,7 +380,7 @@ function rulerStep() {
 function drawWorld(t) {
   const gy = groundY();
   const g = ctx.createLinearGradient(0, 0, 0, gy);
-  g.addColorStop(0, T.sky_top); g.addColorStop(1, T.sky_bottom);
+  g.addColorStop(0, env.weather.sky_top); g.addColorStop(1, env.weather.sky_bottom);
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, gy);
 
   // Far hills, parallax
@@ -409,6 +410,33 @@ function drawWorld(t) {
   if (save.best > 0) flag(save.best, '#fbbf24', `Best ${fmt(save.best)} m`);
   if (save.last && Math.abs(save.last - save.best) > 1) flag(save.last, '#22d3ee', `${fmt(save.last)} m`);
 }
+
+// Weather in the air, keyed by the `fx` field of data/weather.json. Screen space, view only.
+const spread = (i, n, k) => ((i * 0.618034 * k + i / n) % 1 + 1) % 1; // even scatter without storing particles
+const WEATHER_FX = {
+  streaks(t) {
+    ctx.strokeStyle = '#ffffff40'; ctx.lineWidth = 1.5 * dpr;
+    const dir = Math.sign(wind) || 1;
+    for (let i = 0; i < 26; i++) {
+      const p = (spread(i, 26, 1) + t * 0.0009 * (0.6 + spread(i, 26, 3))) % 1, x = (dir > 0 ? p : 1 - p) * (W + 200) - 100, y = spread(i, 26, 5) * groundY() * 0.95, len = (40 + 60 * spread(i, 26, 7)) * dpr;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - dir * len, y); ctx.stroke();
+    }
+  },
+  rain(t) {
+    ctx.strokeStyle = '#a9c4ff55'; ctx.lineWidth = 1.2 * dpr;
+    for (let i = 0; i < 90; i++) {
+      const y = ((spread(i, 90, 2) + t * 0.0011) % 1) * groundY(), x = spread(i, 90, 5) * W, s = 14 * dpr;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (wind > 0 ? s * 0.4 : -s * 0.4), y + s); ctx.stroke();
+    }
+  },
+  lanterns(t) {
+    for (let i = 0; i < 14; i++) {
+      const x = spread(i, 14, 1) * W, y = ((1 + spread(i, 14, 3) - t * 0.00002) % 1) * groundY() * 0.8, r = (3 + 4 * spread(i, 14, 5)) * dpr;
+      ctx.fillStyle = '#fbbf2433'; ctx.beginPath(); ctx.arc(x, y, r * 2.2, 0, 7); ctx.fill();
+      ctx.fillStyle = '#fbbf24'; ctx.fillRect(x - r * 0.6, y - r * 0.8, r * 1.2, r * 1.6);
+    }
+  },
+};
 
 // Seconds of flight shown so far (0 while aiming), so birds hang where the throw will meet them.
 const flightTime = () => (flight && (state === 'flight' || state === 'result') ? flight.idx * T.dt : 0);
@@ -490,6 +518,7 @@ function frame(t) {
   }
 
   drawWorld(t);
+  WEATHER_FX[env.weather.fx]?.(t);
   drawSky();
   const arm = state === 'flight' ? -20 : state === 'charge' ? angle + 150 - power * 40 : angle;
   drawGiant(arm);

@@ -29,3 +29,5 @@ Newest at the bottom. Never edit an old entry; add a new one that supersedes it.
 | 2026-12-22 | Clouds give a **timed glide** (boat ×5 via `sail`); birds **move** on a set path from the day seed | Dan's call (#13) |  |
 | 2026-12-22 | River and sea stop everything, sliders included | Issue #13: no bounces allowed. Also caps runaway slides once upgraded |  |
 | 2026-12-22 | **Scout strip** under the HUD while aiming (clouds, birds, water, last arc) | Clouds sit far outside the aiming view; without a map nobody could aim for one |  |
+| 2026-12-22 | Weather rows also scale drag (gale 1.5×, storm 1.8×) | At normal drag even a 24 m/s wind barely moves dense objects; more drag makes every weather change the best angle (#5) |  |
+| 2026-12-22 | Weather unlocks by day (`from_day`): days 1-3 are always calm | New players learn the throw before conditions change |  |

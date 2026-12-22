@@ -34,7 +34,7 @@ flowchart LR
 
 ### A day
 - One throw = one day. Pick any object you own (you start with the rock).
-- **Wind** is seeded by the day number (`rollWind`), shown in the HUD before aiming.
+- **Weather and wind** are seeded by the day number (`rollDay`), shown in the HUD before aiming.
 - **Power** meter goes up and down while held (`meter_period_ms`); timing the release is the skill.
 - Coins = `distance × coin_per_m`, plus each landmark's `bonus` the first time you pass it.
 - Progress saves to `localStorage` (blocked storage = no save, no crash). Reset is in the shop.
@@ -45,6 +45,16 @@ flowchart LR
 - Landing: horizontal speed × `skid` for shallow hits, × `impact_keep_steep` for 45°+ hits. Then `bounce` (plus Springy) or slide with `slide_friction` (times Grease). Distance = rest point.
 - The simulation runs in full on release (`sim.js`, pure); the view plays the path back.
 - Same inputs always give the same flight (deterministic) → testable.
+
+### Weather
+| Day | Wind | Also |
+|---|---|---|
+| **Calm** | up to 6 | Always, for the first days |
+| **Gale** | 15-24, steady | 1.5× drag, so wind grips harder. From day 4 |
+| **Storm** | 4-10, gusts ±26 mid-flight | Rain: 1.8× drag, 1.12× gravity. From day 6 |
+| **Giants' festival** | up to 4 | 0.6× gravity. From day 8 |
+
+New weather = a data row, plus an `fx` drawing in `WEATHER_FX` if it needs a new look.
 
 ### Sky and water
 - **Clouds**: touching one caps the sink speed for `glide_s` seconds. The boat's `sail` multiplies that time by 5: its best throw is through a cloud.
@@ -65,7 +75,7 @@ flowchart LR
 | `data/upgrades.json` | a shop upgrade | `id`, `name`, `desc`, `stat` (`power_mult`, `meter_mult`, `friction_mult`, `bounce_add`, `wind_bias`), `values[]` (per level), `costs[]` (one fewer) |
 | `data/landmarks.json` | a place on the ground | `id`, `name`, `at` (m), `bonus`, `shape`, `color`, `goal`, `water` (width in m: splash zone) |
 | `data/sky.json` | a kind of thing in the air | `id`, `kind` (`cloud`, `bird`), `from`/`to`/`gap` (m), `y` band; clouds: `w`, `h`, `glide_s`, `sink`; birds: `r`, `speed`, `bob`, `keep`, `knock` |
-| `data/weather.json` | a day condition (later) | `id`, `wind_range`, `g_mult`, `drag_mult` |
+| `data/weather.json` | a day condition | `id`, `name`, `weight` (roll chance), `from_day`, `wind_range` [min, max], `g_mult`, `drag_mult`, `gust` (`amp`, `period`; optional), `sky_top`, `sky_bottom`, `fx`, `hint` |
 
 ```json
 { "id": "cow", "name": "Cow", "cost": 180, "launch": 1.05, "drag": 0.055, "g_mult": 1.0,
@@ -105,7 +115,6 @@ Tests enforce: best angles ≥5° apart, and every bought object beats the rock 
 | `gravity` | base gravity | 9.8 |
 | `power_max` | top launch speed (m/s) before upgrades | 40 |
 | `meter_period_ms` | time from 0 to full power | 900 |
-| `wind_max` | strongest wind | 6 |
 | `coin_per_m` | coins per metre | 0.5 |
 | `playback_speed`, `fast_forward` | flight replay speed, hold-to-skip multiplier | 3, 4 |
 
@@ -135,7 +144,7 @@ flowchart LR
 | First 6 extra objects | Done 2026-12-22 (12 objects, best angles 4-71°) |
 | Signature moves (splat, explode, spear, one big bounce, peasant drop) | Done 2026-12-22 |
 | Sky and water (clouds, birds, no bounces on water) | Done 2026-12-22 |
-| Wind + weather rounds | Pending (wind is weak at current drag; weather can fix that) |
+| Weather rounds | Done 2026-12-22 |
 | In-flight nudge (one tap boost or flap) | Idea: the lever these games use to stay interesting |
 | Daily seed leaderboard (localStorage) | Pending |
 | 2p hotseat mode | Future (own issue) |
