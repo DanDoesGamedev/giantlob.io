@@ -39,6 +39,11 @@
             max-height: 100%; overflow-y: auto; }
     .card h2 { margin: 0 0 8px; color: var(--accent); }
     .card p { margin: 6px 0; line-height: 1.4; }
+    .quote { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+    .quote p { flex: 1; margin: 0; padding: 8px 12px; background: #ffffff12; border-radius: 10px; border-top-left-radius: 2px; }
+    .quote b { display: block; font-size: 12px; color: var(--gold); }
+    .face { flex: 0 0 44px; width: 44px; height: 48px; }
+    #story { z-index: 12; }
     .big { font-size: 40px; font-weight: 700; color: var(--fg); }
     .gold { color: var(--gold); }
     .row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid #ffffff14; }
@@ -62,13 +67,15 @@
 
   <div class="panel" id="title"><div class="card">
     <h2>Giant Lob</h2>
-    <p>You're a giant. Throw things as far as you can.</p>
+    <div id="intro"></div>
+    <p>Prove them wrong: throw things until something lands in <b>the sea</b>.</p>
     <p><b>Drag</b> to aim. <b>Hold</b> for power (it goes up <i>and</i> down). <b>Let go</b> to throw.</p>
-    <p>Coins buy bigger arms and better things to throw. Reach <b>the sea</b>.</p>
+    <p>Coins buy bigger arms and better things to throw.</p>
     <div class="actions"><button id="play">Play</button><a class="ddgd-quit" href="/">Quit game</a></div>
   </div></div>
 
   <div class="panel" id="result"><div class="card" id="resultCard"></div></div>
+  <div class="panel" id="story"><div class="card" id="storyCard"></div></div>
   <div class="panel" id="shop"><div class="card" id="shopCard"></div></div>
 
   <script type="module" src="game.js"></script>

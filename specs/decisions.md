@@ -38,3 +38,4 @@ Newest at the bottom. Never edit an old entry; add a new one that supersedes it.
 | 2026-12-22 | Screen shake is off when the device asks for reduced motion | Accessibility |  |
 | 2026-12-22 | All sound is **synthesised in the browser** (`audio.js` + `data/audio.json`), music included. Original tunes, no files. A row can name a `file` later and keeps its synth as fallback | Dan's call (#14); generated, recorded or asset-pack audio is #19 |  |
 | 2026-12-22 | Settings (mute, volumes) live in their own storage key | Resetting progress must not reset them |  |
+| 2026-12-22 | The council's insult: *"You're a wimp! You've arms like a wobbly wimply wobble!"* | Dan's line (#16) |  |

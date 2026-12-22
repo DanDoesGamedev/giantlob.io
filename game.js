@@ -4,7 +4,7 @@ import { createFx } from './fx.js';
 import { createAudio } from './audio.js';
 
 const load = f => fetch(`data/${f}.json`).then(r => r.json());
-const [T, OBJECTS, UPGRADES, LANDMARKS, SKY, WEATHER, FX, AUDIO] = await Promise.all(['tunables', 'objects', 'upgrades', 'landmarks', 'sky', 'weather', 'fx', 'audio'].map(load));
+const [T, OBJECTS, UPGRADES, LANDMARKS, SKY, WEATHER, FX, AUDIO, STORY] = await Promise.all(['tunables', 'objects', 'upgrades', 'landmarks', 'sky', 'weather', 'fx', 'audio', 'story'].map(load));
 const OBJ = Object.fromEntries(OBJECTS.map(o => [o.id, o]));
 
 const canvas = document.getElementById('game');
@@ -202,6 +202,30 @@ bar.addEventListener('click', e => {
 });
 $('play').addEventListener('click', () => { state = 'aim'; ui(); });
 
+// ---------- Story: the Council of Giants. All text is in data/story.json ----------
+const ELDERS = Object.fromEntries(STORY.council.map(c => [c.id, c]));
+const face = c => `<svg class="face" viewBox="0 0 40 44" aria-hidden="true">
+  ${c.hat ? `<path d="M8 13 L20 0 L32 13 Z" fill="${c.hat}"/>` : ''}<circle cx="20" cy="23" r="14" fill="${c.skin}"/>
+  ${c.beard ? `<path d="M7 26 Q20 34 33 26 L27 42 L20 38 L13 42 Z" fill="${c.beard}"/>` : ''}
+  <circle cx="15" cy="21" r="3" fill="#fff"/><circle cx="25" cy="21" r="3" fill="#fff"/><circle cx="15.8" cy="22" r="1.4" fill="#1b2233"/><circle cx="24.2" cy="22" r="1.4" fill="#1b2233"/>
+  <path d="M10 15 L18 18 M30 15 L22 18" stroke="#1b2233" stroke-width="2.4" stroke-linecap="round"/><path d="M15 31 Q20 28 25 31" stroke="#1b2233" stroke-width="2" fill="none"/></svg>`;
+const quote = l => `<div class="quote">${face(ELDERS[l.who])}<p><b>${ELDERS[l.who].name}</b>${l.text}</p></div>`;
+$('intro').innerHTML = STORY.intro.map(quote).join('');
+
+// Show lines one at a time over whatever is on screen, then call done().
+function tell(lines, done) {
+  let i = 0;
+  const step = () => {
+    if (i >= lines.length) { $('story').classList.remove('show'); done?.(); return; }
+    $('storyCard').innerHTML = `${quote(lines[i])}<div class="actions"><button id="storyNext">${i === lines.length - 1 ? 'Done' : 'Next'}</button></div>`;
+    audio.play('throw', { vol: 0.5, pitch: 1.1 + (i % 3) * 0.15 });
+    $('storyNext').onclick = () => { i++; step(); };
+    $('storyNext').focus({ preventScroll: true });
+  };
+  $('story').classList.add('show');
+  step();
+}
+
 // One line per thing met on the way, from the flight's events.
 const NOTES = { cloud: n => `Rode ${n} cloud${n > 1 ? 's' : ''}`, bird: n => `Hit ${n} bird${n > 1 ? 's' : ''}`, splash: () => 'Splash!' };
 const flightNotes = sim => {
@@ -220,11 +244,12 @@ function showResult(r) {
     ${flight.sim.lead >= 0 ? `<p>A <b>${flight.sim.pieces[flight.sim.lead].obj.name.toLowerCase()}</b> got furthest</p>` : ''}
     <p>Distance <span class="gold">+${fmt(r.coins)}</span></p>
     ${lines}
-    ${r.won ? '<p>The whole kingdom heard that one. Keep throwing for a better record.</p>' : ''}
+    ${r.passed.length ? quote(STORY.landmarks[r.passed.at(-1).id]) : ''}
     <div class="actions"><button class="gold" id="toShop">Shop</button><button id="again">Throw again</button></div>`;
   $('toShop').onclick = openShop;
   $('again').onclick = toAim;
   state = 'result'; ui();
+  if (r.won) tell(STORY.ending);
 }
 
 // Back to the giant for the next throw. The sky changes here, not under the result card.

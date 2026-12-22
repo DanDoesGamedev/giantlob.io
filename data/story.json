@@ -1,0 +1,26 @@
+{
+  "council": [
+    { "id": "grumbold", "name": "Elder Grumbold", "skin": "#7fa08a", "beard": "#e5e7eb", "hat": "#8a5a34" },
+    { "id": "thudwina", "name": "Elder Thudwina", "skin": "#c98f7a", "beard": null, "hat": "#7c3aed" },
+    { "id": "mossback", "name": "Elder Mossback", "skin": "#8fa35a", "beard": "#4f7a3a", "hat": null }
+  ],
+  "intro": [
+    { "who": "grumbold", "text": "You're a wimp! You've arms like a wobbly wimply wobble!" },
+    { "who": "thudwina", "text": "A real giant could throw a rock all the way into the sea." }
+  ],
+  "landmarks": {
+    "village": { "who": "grumbold", "text": "The village? My gran sneezes further than that." },
+    "mill": { "who": "mossback", "text": "You missed the windmill. Were you aiming for it? Lie to me." },
+    "forest": { "who": "thudwina", "text": "Past the forest. The wobble is slightly less wimply." },
+    "castle": { "who": "grumbold", "text": "The castle has written to complain. Hmph. Good." },
+    "river": { "who": "mossback", "text": "Over the river! I dropped my sandwich. It was a cow." },
+    "mountain": { "who": "thudwina", "text": "The mountains? Nobody tell Grumbold. He's gone very quiet." },
+    "sea": { "who": "grumbold", "text": "That splash. That was... no. It can't be." }
+  },
+  "ending": [
+    { "who": "mossback", "text": "The sea. They actually hit the sea. I'm soaked." },
+    { "who": "thudwina", "text": "Arms like oak trees. I said so from the start. Write that down." },
+    { "who": "grumbold", "text": "Fine! FINE. You are not a wimp." },
+    { "who": "grumbold", "text": "...Now do it again, but further." }
+  ]
+}
