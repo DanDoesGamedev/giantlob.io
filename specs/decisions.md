@@ -22,3 +22,6 @@ Newest at the bottom. Never edit an old entry; add a new one that supersedes it.
 | 2026-12-05 | Balance flag: when maxed, sheep (~1.9 km) and house (~1.8 km) out-throw the rest; the sea (1,250 m) needs about mid-to-high upgrades | Accepted for playtest | |
 | 2026-12-05 | `status: live` with a `shots` block (keyboard throw: Space held 800 ms; 3 frames 700 ms apart, canvas clip) | CLAUDE.md: live games need shots | |
 | 2026-12-05 | `version: "1.0"` in `ddgd.json`; hub `/ddgd-version.js` shows tiny "Title v1.0" bottom-right while playing. Checked at 1440×900 and 390×844 touch: no sideways scroll, no overlap | Dan: version every game. Rule: live 1.0, wip/with repo 0.2, other 0.1 | |
+| 2026-12-22 | **Signature moves** as named hooks (`on_land`, `on_apex`) plus data fields (`align`, `bounces_max`, `release`) | Playtest: only the rock felt distinct (#4) | Distinct objects entry (2026-12-05) for tree, cow, sheep, peasant, house |
+| 2026-12-22 | House: distance = the **furthest piece**, house or peasant. Released peasants get low drag so one of them normally sets the score | Dan's call (#4) |  |
+| 2026-12-22 | Splats and explosions pay no extra coins | Simplest rule: coins = distance. Revisit if they feel unrewarded |  |

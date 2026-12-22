@@ -1,10 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { simulate, meter, rollWind, modsFrom, NO_MODS } from '../sim.js';
+import { simulate as sim, meter, rollWind, modsFrom, NO_MODS } from '../sim.js';
 
 const J = f => JSON.parse(readFileSync(new URL(`../data/${f}.json`, import.meta.url), 'utf8'));
 const T = J('tunables'), O = J('objects'), U = J('upgrades'), L = J('landmarks');
+const OBJS = Object.fromEntries(O.map(o => [o.id, o]));
+// Every test may throw an object that releases others, so the rows always come along.
+const simulate = (t, o, T, m = NO_MODS) => sim(t, o, T, m, OBJS);
 const SPRITES = ['rock', 'tree', 'cow', 'sheep', 'person', 'boat', 'house'];
 const SHAPES = ['houses', 'mill', 'trees', 'castle', 'river', 'peaks', 'sea'];
 
@@ -51,6 +54,41 @@ test('every bought object beats the rock on day 1', () => {
   for (const o of O.slice(1)) assert.ok(best(o) > rock, `${o.id} ${best(o)} vs rock ${rock}`);
 });
 
+const at1 = (id, angle = 35) => simulate({ angle, power: 1, wind: 0 }, OBJS[id], T);
+
+test('tree is a spear: it points the way it flies and lies flat at the end', () => {
+  const f = at1('tree', 30);
+  const [x0, y0, rot] = f.path[40], [x1, y1] = f.path[41];
+  assert.ok(Math.abs(rot + Math.PI / 2 - Math.atan2(y1 - y0, x1 - x0)) < 0.02);
+  assert.ok(Math.abs(f.path.at(-1)[2] + Math.PI / 2) < 0.05);
+});
+
+test('sheep splats: no bounce, no slide', () => {
+  const f = at1('sheep');
+  assert.equal(f.end, 'splat'); assert.equal(f.bounces, 0); assert.equal(f.slide, 0);
+});
+
+test('cow bounces high once, then splats', () => {
+  const f = at1('cow');
+  assert.equal(f.end, 'splat'); assert.equal(f.bounces, 1); assert.equal(f.slide, 0);
+  const b = f.events.find(e => e.type === 'bounce').i;
+  assert.ok(Math.max(...f.path.slice(b).map(p => p[1])) > f.maxY / 2, 'the bounce reaches over half the arc');
+});
+
+test('peasant explodes where he lands', () => {
+  const f = at1('person');
+  assert.equal(f.end, 'explode'); assert.equal(f.bounces, 0); assert.equal(f.slide, 0);
+  assert.ok(Math.abs(f.distance - f.landX) < 0.1);
+});
+
+test('house releases its peasants at the top; the furthest piece is the distance', () => {
+  const f = at1('house', 45);
+  assert.equal(f.pieces.length, OBJS.house.release.forward.length);
+  for (const p of f.pieces) { assert.equal(p.end, 'explode'); assert.ok(Math.abs(p.path[0][1] - f.maxY) < 0.1, 'starts at the top'); }
+  assert.ok(f.lead >= 0, 'a peasant gets further than the house');
+  assert.ok(Math.abs(f.distance - Math.max(f.x, ...f.pieces.map(p => p.x))) < 0.1);
+});
+
 test('throwing backwards scores 0', () => {
   const r = simulate({ angle: 80, power: 0, wind: -400 }, O[0], T);
   assert.equal(r.distance, 0);
@@ -70,6 +108,7 @@ test('objects: every row is complete and drawable', () => {
   for (const o of O) {
     for (const k of keys) assert.ok(k in o, `${o.id} missing ${k}`);
     assert.ok(SPRITES.includes(o.sprite), `${o.id} sprite`);
+    if (o.release) { assert.ok(OBJS[o.release.id], `${o.id} releases a real object`); assert.equal(o.release.forward.length, o.release.up.length); }
   }
   assert.equal(new Set(O.map(o => o.id)).size, O.length);
 });

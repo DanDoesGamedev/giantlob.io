@@ -89,8 +89,10 @@ function startCharge() { state = 'charge'; chargeStart = performance.now(); powe
 function release() {
   press = null;
   const obj = OBJ[save.selected];
-  const sim = simulate({ angle, power, wind }, obj, T, mods());
-  flight = { sim, obj, idx: 0, reward: reward(sim.distance), done: 0 };
+  const sim = simulate({ angle, power, wind }, obj, T, mods(), OBJ);
+  // Frames to play: the thrown object, plus anything it releases on the way.
+  const frames = Math.max(sim.path.length, ...sim.pieces.map(p => p.from + p.path.length));
+  flight = { sim, obj, idx: 0, frames, reward: reward(sim.distance), done: 0 };
   state = 'flight';
   ui();
 }
@@ -171,6 +173,7 @@ function showResult(r) {
     <h2>${r.won ? 'You reached the sea!' : r.record ? 'New record!' : `Day ${save.day - 1}`}</h2>
     <div class="big">${r.dist.toFixed(1)} m</div>
     <p>${flight.obj.name} · ${Math.round(flight.sim.maxY)} m high · ${flight.sim.bounces} bounce${flight.sim.bounces === 1 ? '' : 's'}</p>
+    ${flight.sim.lead >= 0 ? `<p>A <b>${flight.sim.pieces[flight.sim.lead].obj.name.toLowerCase()}</b> got furthest</p>` : ''}
     <p>Distance <span class="gold">+${fmt(r.coins)}</span></p>
     ${lines}
     ${r.won ? '<p>The whole kingdom heard that one. Keep throwing for a better record.</p>' : ''}
@@ -283,6 +286,34 @@ function drawObject(obj, x, y, rot) {
   ctx.restore();
 }
 
+// Where a piece is at playback frame idx: [x, y, rot], or null if it isn't out yet.
+const at = (f, idx) => { const i = Math.floor(idx) - (f.from || 0); return i < 0 ? null : f.path[Math.min(i, f.path.length - 1)]; };
+
+// What is left on the ground, keyed by how the flight ended (`end` in sim.js). Default: the object itself.
+const REMAINS = {
+  splat(obj, x) {
+    const s = obj.size;
+    for (const [dx, w, h] of [[0, 0.75, 0.16], [-0.7, 0.2, 0.07], [0.8, 0.25, 0.08]]) {
+      ctx.beginPath(); ctx.ellipse(sx(x + dx * s), sy(h * s * 0.6), w * s * cam.ppm, h * s * cam.ppm, 0, 0, Math.PI * 2);
+      ctx.fillStyle = obj.color; ctx.fill();
+    }
+  },
+  explode(obj, x) {
+    const s = obj.size * 1.6;
+    ctx.beginPath();
+    for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI, r = i % 2 ? s : s * 0.55; const p = [sx(x + Math.cos(a) * r), sy(Math.sin(a) * r)]; if (i) ctx.lineTo(...p); else ctx.moveTo(...p); }
+    ctx.closePath(); ctx.fillStyle = '#fb923c'; ctx.fill();
+    ctx.beginPath(); ctx.arc(sx(x), sy(0), s * 0.4 * cam.ppm, Math.PI, 0); ctx.fillStyle = '#fde68a'; ctx.fill();
+  },
+};
+
+function drawPiece(obj, f, idx) {
+  const p = at(f, idx);
+  if (!p) return;
+  const landed = Math.floor(idx) - (f.from || 0) >= f.path.length - 1;
+  if (landed && REMAINS[f.end]) REMAINS[f.end](obj, p[0]); else drawObject(obj, ...p);
+}
+
 function drawGiant(armAngle) {
   const c = '#7c6fb0', d = '#5a4f8a';
   rect(-6, 0, 2, 5, d); rect(-3.5, 0, 2, 5, d);           // legs
@@ -357,19 +388,19 @@ function frame(t) {
 
   if (state === 'charge') power = meter(t - chargeStart, T.meter_period_ms * mods().meter_mult);
 
-  let objPos = null;
   if (state === 'flight') {
-    const f = flight, path = f.sim.path;
-    f.idx = Math.min(path.length - 1, f.idx + (dt * T.playback_speed * (ffHeld ? T.fast_forward : 1)) / T.dt);
-    const [x, y, r] = path[Math.floor(f.idx)];
-    objPos = [x, y, r];
+    const f = flight;
+    f.idx = Math.min(f.frames - 1, f.idx + (dt * T.playback_speed * (ffHeld ? T.fast_forward : 1)) / T.dt);
+    // Follow the piece that sets the distance once it is out.
+    const lead = f.sim.pieces[f.sim.lead];
+    const [x, y] = (lead && at(lead, f.idx)) || at(f.sim, f.idx);
     // Camera: follow, zoom out when high
     const ppmT = Math.min(basePpm(), (groundY() - 70 * dpr) / (y + T.view_top_margin_m));
     const k = 1 - Math.exp(-T.camera_smooth * dt);
     cam.ppm += (ppmT - cam.ppm) * k;
     const xT = Math.max(homeCamX(), x - (W * T.camera_lead_frac) / cam.ppm);
     cam.x += (xT - cam.x) * k;
-    if (f.idx >= path.length - 1) {
+    if (f.idx >= f.frames - 1) {
       f.done += dt;
       if (f.done > 0.7) { applyReward(f.reward); showResult(f.reward); }
     }
@@ -382,8 +413,10 @@ function frame(t) {
     drawObject(OBJ[save.selected], 0, T.release_height - OBJ[save.selected].size * 0.45, 0);
     if (state !== 'title') drawAim();
   }
-  if (objPos) drawObject(flight.obj, ...objPos);
-  if (state === 'result' && flight) { const [x, y, r] = flight.sim.path.at(-1); drawObject(flight.obj, x, y, r); }
+  if (flight && (state === 'flight' || state === 'result')) {
+    drawPiece(flight.obj, flight.sim, flight.idx);
+    for (const p of flight.sim.pieces) drawPiece(p.obj, p, flight.idx);
+  }
 
   requestAnimationFrame(frame);
 }

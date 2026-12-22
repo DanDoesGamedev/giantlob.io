@@ -37,18 +37,31 @@ export function modsFrom(upgrades, levels) {
   return m;
 }
 
-// Simulate one throw. Returns the sampled path [x, y, rot], the rest distance and stats.
-export function simulate({ angle, power, wind }, obj, T, m = NO_MODS) {
+// What happens when an object comes to rest on the ground, keyed by the `on_land` field.
+// `end` is the word the view uses for the effect; both stop the object where it hit.
+const ON_LAND = { splat: 'splat', explode: 'explode' };
+
+// What happens at the top of the arc, keyed by the `on_apex` field. Returns the pieces that fly on.
+const ON_APEX = {
+  release(obj, s, objs) {
+    const r = obj.release, child = { ...objs[r.id], ...r.as }; // `as` overrides fields of the released object
+    return r.forward.map((f, i) => ({ obj: child, x: s.x, y: s.y, vx: s.vx * f, vy: s.vy + r.up[i] }));
+  },
+};
+
+// Fly one object from a starting state until it stops.
+function fly(start, obj, T, m, wind, objs) {
   const dt = T.dt;
-  const p = T.power_min_frac + (1 - T.power_min_frac) * Math.max(0, Math.min(1, power));
-  const speed = T.power_max * m.power_mult * obj.launch * p;
-  const rad = (angle * Math.PI) / 180;
-  let vx = speed * Math.cos(rad), vy = speed * Math.sin(rad);
-  let x = 0, y = T.release_height, rot = 0;
+  let { x, y, vx, vy } = start;
   const bounce = Math.min(T.bounce_cap, obj.bounce + m.bounce_add);
   const friction = obj.slide_friction * m.friction_mult;
-  const path = [[x, y, rot]];
-  let maxY = y, bounces = 0, landX = null, sliding = false, steps = 0;
+  const maxBounces = obj.bounces_max ?? Infinity;
+  // `align` objects point the way they fly (a spear); the rest spin.
+  const heading = () => Math.atan2(vy, vx) - Math.PI / 2;
+  let rot = obj.align ? heading() : 0;
+  const path = [[x, y, rot]], events = [];
+  let maxY = y, bounces = 0, landX = null, slideFrom = null, sliding = false, apex = false, steps = 0, pieces = [], end = 'stop';
+  const mark = (type, v) => events.push({ i: path.length, type, x, y, v });
 
   for (; steps < T.max_steps; steps++) {
     if (!sliding) {
@@ -56,21 +69,29 @@ export function simulate({ angle, power, wind }, obj, T, m = NO_MODS) {
       vy += (-T.gravity * obj.g_mult - obj.drag * vy) * dt;
       if (obj.fall_max && vy < -obj.fall_max) vy = -obj.fall_max; // wool/sail: capped sink speed
       x += vx * dt; y += vy * dt;
+      if (!apex && vy <= 0) {
+        apex = true;
+        if (obj.on_apex) { pieces = ON_APEX[obj.on_apex](obj, { x, y, vx, vy }, objs).map(p => ({ ...p, from: path.length })); mark(obj.on_apex, Math.abs(vx)); }
+      }
       if (y <= 0 && vy < 0) {
         y = 0;
         if (landX === null) landX = x;
+        const v = Math.hypot(vx, vy);
         // Hitting the ground costs horizontal speed. Shallow hits keep the object's
         // `skid` share; steep hits (45°+) keep only impact_keep_steep.
         const impactDeg = (Math.atan2(-vy, Math.abs(vx)) * 180) / Math.PI;
+        const canBounce = bounces < maxBounces;
         // Optional traits (absent = off): `skip_deg` skims off shallow hits like a stone on water;
-        // `steep_keep` overrides how much speed a steep hit keeps (tumblers roll on).
-        if (obj.skip_deg && impactDeg < obj.skip_deg && -vy * obj.skip_bounce > T.bounce_min_speed) {
-          vx *= obj.skip_keep; vy = -vy * obj.skip_bounce; bounces++;
+        // `steep_keep` overrides how much speed a steep hit keeps (tumblers roll on);
+        // `bounces_max` limits bounces; `on_land` ends the flight where it hits.
+        if (canBounce && obj.skip_deg && impactDeg < obj.skip_deg && -vy * obj.skip_bounce > T.bounce_min_speed) {
+          vx *= obj.skip_keep; vy = -vy * obj.skip_bounce; bounces++; mark('bounce', v);
+        } else if (canBounce && -vy * bounce > T.bounce_min_speed) {
+          vx *= keepShare(obj, T, impactDeg); vy = -vy * bounce; bounces++; mark('bounce', v);
+        } else if (obj.on_land) {
+          end = ON_LAND[obj.on_land]; mark(end, v); path.push([x, 0, rot]); break;
         } else {
-          const steep = Math.min(1, impactDeg / 45);
-          vx *= obj.skid + ((obj.steep_keep ?? T.impact_keep_steep) - obj.skid) * steep;
-          if (-vy * bounce > T.bounce_min_speed) { vy = -vy * bounce; bounces++; }
-          else { vy = 0; sliding = true; }
+          vx *= keepShare(obj, T, impactDeg); vy = 0; sliding = true; slideFrom = x; mark('land', v);
         }
       }
     } else {
@@ -79,9 +100,27 @@ export function simulate({ angle, power, wind }, obj, T, m = NO_MODS) {
       vx -= Math.sign(vx) * dv;
       x += vx * dt;
     }
-    rot += obj.spin * (vx >= 0 ? 1 : -1) * dt * (sliding ? 0.5 : 1);
+    if (obj.align) rot = sliding ? rot + (-Math.PI / 2 - rot) * Math.min(1, dt * 6) : heading();
+    else rot += obj.spin * (vx >= 0 ? 1 : -1) * dt * (sliding ? 0.5 : 1);
     if (y > maxY) maxY = y;
     path.push([x, y, rot]);
   }
-  return { path, distance: Math.max(0, Math.round(x * 10) / 10), landX: landX ?? x, maxY, bounces, steps };
+  return { path, events, x, landX: landX ?? x, slide: slideFrom === null ? 0 : Math.abs(x - slideFrom), maxY, bounces, end, steps, pieces };
+}
+
+const keepShare = (obj, T, deg) => obj.skid + ((obj.steep_keep ?? T.impact_keep_steep) - obj.skid) * Math.min(1, deg / 45);
+
+// Simulate one throw. Returns the sampled path [x, y, rot], the distance and stats.
+// `pieces` are objects released mid-flight (each a full flight, starting at path index `from`).
+// Distance = the furthest piece. `objs` (id → row) is needed for objects that release others.
+export function simulate({ angle, power, wind }, obj, T, m = NO_MODS, objs = {}) {
+  const p = T.power_min_frac + (1 - T.power_min_frac) * Math.max(0, Math.min(1, power));
+  const speed = T.power_max * m.power_mult * obj.launch * p;
+  const rad = (angle * Math.PI) / 180;
+  const f = fly({ x: 0, y: T.release_height, vx: speed * Math.cos(rad), vy: speed * Math.sin(rad) }, obj, T, m, wind, objs);
+  const pieces = f.pieces.map(q => ({ obj: q.obj, from: q.from, ...fly(q, q.obj, T, m, wind, objs) }));
+  const far = Math.max(f.x, ...pieces.map(q => q.x));
+  // `lead` is the piece that sets the distance: -1 for the thrown object itself.
+  const lead = pieces.findIndex(q => q.x === far && far > f.x);
+  return { ...f, pieces, lead, distance: Math.max(0, Math.round(far * 10) / 10) };
 }
