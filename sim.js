@@ -87,11 +87,11 @@ function fly(start, obj, T, m, wind, objs) {
         if (canBounce && obj.skip_deg && impactDeg < obj.skip_deg && -vy * obj.skip_bounce > T.bounce_min_speed) {
           vx *= obj.skip_keep; vy = -vy * obj.skip_bounce; bounces++; mark('bounce', v);
         } else if (canBounce && -vy * bounce > T.bounce_min_speed) {
-          vx *= keepShare(obj, T, impactDeg); vy = -vy * bounce; bounces++; mark('bounce', v);
+          vx = afterImpact(obj, T, vx, vy, impactDeg); vy = -vy * bounce; bounces++; mark('bounce', v);
         } else if (obj.on_land) {
           end = ON_LAND[obj.on_land]; mark(end, v); path.push([x, 0, rot]); break;
         } else {
-          vx *= keepShare(obj, T, impactDeg); vy = 0; sliding = true; slideFrom = x; mark('land', v);
+          vx = afterImpact(obj, T, vx, vy, impactDeg); vy = 0; sliding = true; slideFrom = x; mark('land', v);
         }
       }
     } else {
@@ -108,7 +108,12 @@ function fly(start, obj, T, m, wind, objs) {
   return { path, events, x, landX: landX ?? x, slide: slideFrom === null ? 0 : Math.abs(x - slideFrom), maxY, bounces, end, steps, pieces };
 }
 
-const keepShare = (obj, T, deg) => obj.skid + ((obj.steep_keep ?? T.impact_keep_steep) - obj.skid) * Math.min(1, deg / 45);
+// Forward speed after hitting the ground at `deg` (0 = skimming, 45+ = steep).
+// `steep_roll` turns part of a steep fall into forward speed: toppling, tumbling, rolling.
+function afterImpact(obj, T, vx, vy, deg) {
+  const steep = Math.min(1, deg / 45);
+  return vx * (obj.skid + ((obj.steep_keep ?? T.impact_keep_steep) - obj.skid) * steep) + (obj.steep_roll || 0) * -vy * steep;
+}
 
 // Simulate one throw. Returns the sampled path [x, y, rot], the distance and stats.
 // `pieces` are objects released mid-flight (each a full flight, starting at path index `from`).

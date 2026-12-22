@@ -25,3 +25,4 @@ Newest at the bottom. Never edit an old entry; add a new one that supersedes it.
 | 2026-12-22 | **Signature moves** as named hooks (`on_land`, `on_apex`) plus data fields (`align`, `bounces_max`, `release`) | Playtest: only the rock felt distinct (#4) | Distinct objects entry (2026-12-05) for tree, cow, sheep, peasant, house |
 | 2026-12-22 | House: distance = the **furthest piece**, house or peasant. Released peasants get low drag so one of them normally sets the score | Dan's call (#4) |  |
 | 2026-12-22 | Splats and explosions pay no extra coins | Simplest rule: coins = distance. Revisit if they feel unrewarded |  |
+| 2026-12-22 | Five more objects: haystack, wagon, knight, church bell, castle tower (12 in total). New optional field `steep_roll`: part of a steep fall becomes forward speed | Best angles above 48° were impossible: every other trait pulls towards 45°. One small field opens the 50-75° range (#3) |  |

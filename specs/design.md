@@ -54,7 +54,7 @@ flowchart LR
 
 | File | One row is | Key fields |
 |---|---|---|
-| `data/objects.json` | a throwable | `id`, `name`, `cost`, `launch`, `drag`, `g_mult`, `bounce`, `skid`, `slide_friction`, `spin`, `size`, `sprite`, `color`, `hint`; optional traits `fall_max`, `steep_keep`, `skip_deg`/`skip_keep`/`skip_bounce`, `align`, `bounces_max`, `on_land`, `on_apex` + `release` |
+| `data/objects.json` | a throwable | `id`, `name`, `cost`, `launch`, `drag`, `g_mult`, `bounce`, `skid`, `slide_friction`, `spin`, `size`, `sprite`, `color`, `hint`; optional traits `fall_max`, `steep_keep`, `skip_deg`/`skip_keep`/`skip_bounce`, `align`, `bounces_max`, `steep_roll`, `on_land`, `on_apex` + `release` |
 | `data/upgrades.json` | a shop upgrade | `id`, `name`, `desc`, `stat` (`power_mult`, `meter_mult`, `friction_mult`, `bounce_add`, `wind_bias`), `values[]` (per level), `costs[]` (one fewer) |
 | `data/landmarks.json` | a place on the ground | `id`, `name`, `at` (m), `bonus`, `shape`, `color`, `goal` |
 | `data/weather.json` | a day condition (later) | `id`, `wind_range`, `g_mult`, `drag_mult` |
@@ -71,6 +71,7 @@ Sprites and landmark shapes are **flat shapes** keyed by name in `game.js` (`SPR
 
 | Object | Signature move | Best start angle |
 |---|---|---|
+| Wagon | **Rolls**: tiny `slide_friction`; `steep_keep` near 0 (steep drops smash it) | 4° |
 | Boat | **Skims**: `skip_deg`, `skip_keep`, `skip_bounce` (skips off shallow hits) | 12° |
 | Tree | **Spear**: `align` (points the way it flies), low drag, slides nose-first | 18° |
 | Peasant | **Fragile**: fast launch, high drag, `on_land: "explode"` | 25° |
@@ -78,6 +79,10 @@ Sprites and landmark shapes are **flat shapes** keyed by name in `game.js` (`SPR
 | Rock | **Dense**: no tricks | 38° |
 | House | **Releases peasants at the top**: `on_apex: "release"`, `release` | 43° |
 | Sheep | **Woolly**: `fall_max` (capped sink speed), then splats | 48° |
+| Haystack | **Soft**: no bounce, `steep_roll` (a steep fall becomes roll) | 53° |
+| Knight | **Clatters**: bounces and tumbles on with `steep_roll` | 58° |
+| Castle tower | **Topples**: one landing, big `steep_roll`, long slide | 64° |
+| Church bell | **Bongs**: many high bounces, each pushed forward by `steep_roll` | 71° |
 
 - `on_land` and `on_apex` are named hooks in `sim.js` (`ON_LAND`, `ON_APEX`). A new trick = one hook + a data row.
 - `release`: `id` (which object comes out), `as` (field overrides for it), `forward[]` (× house speed) and `up[]` (m/s added), one entry per piece.
@@ -108,7 +113,7 @@ flowchart LR
 
 ## 5. MVP (first build)
 
-- [x] 7 objects as JSON: rock, tree, cow, sheep, peasant, boat, house (6 bought in the shop)
+- [x] 7 objects as JSON (12 since 2026-12-22): rock, tree, cow, sheep, peasant, boat, house (6 bought in the shop)
 - [x] Drag to aim, up-and-down power, hand-rolled arc, seeded wind per day
 - [x] Shop: 5 upgrades + object unlocks; 7 landmarks to the sea
 - [x] Distance ruler, best + last markers, camera follow and zoom
@@ -119,7 +124,7 @@ flowchart LR
 | Issue | Status |
 |---|---|
 | MVP (single-player + shop) | Done 2026-12-05 |
-| First 6 extra objects | Sheep done; angles now spread 14-48° (each new object needs a free 5° slot or a new trait) |
+| First 6 extra objects | Done 2026-12-22 (12 objects, best angles 4-71°) |
 | Signature moves (splat, explode, spear, one big bounce, peasant drop) | Done 2026-12-22 |
 | Wind + weather rounds | Pending (wind is weak at current drag; weather can fix that) |
 | In-flight nudge (one tap boost or flap) | Idea: the lever these games use to stay interesting |
