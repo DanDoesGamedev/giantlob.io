@@ -46,6 +46,13 @@ flowchart LR
 - The simulation runs in full on release (`sim.js`, pure); the view plays the path back.
 - Same inputs always give the same flight (deterministic) → testable.
 
+### Sky and water
+- **Clouds**: touching one caps the sink speed for `glide_s` seconds. The boat's `sail` multiplies that time by 5: its best throw is through a cloud.
+- **Birds** fly towards the giant and bob. A hit keeps `keep` of the forward speed and knocks the object down by `knock` m/s.
+- **River and sea**: no bounces. Anything that lands in water, or slides into it, stops with a splash. Late sliders have to clear the river.
+- Placed from the day number (`placeSky`), passed to `simulate()` as `env`, so flights stay pure and testable.
+- **Scout strip** under the HUD while aiming: clouds, birds, water, landmarks and the last throw's arc.
+
 ### Edge cases
 - Object leaves the screen → camera follows; the ruler scrolls.
 - Throw backwards → counts as 0 (and is funny).
@@ -54,9 +61,10 @@ flowchart LR
 
 | File | One row is | Key fields |
 |---|---|---|
-| `data/objects.json` | a throwable | `id`, `name`, `cost`, `launch`, `drag`, `g_mult`, `bounce`, `skid`, `slide_friction`, `spin`, `size`, `sprite`, `color`, `hint`; optional traits `fall_max`, `steep_keep`, `skip_deg`/`skip_keep`/`skip_bounce`, `align`, `bounces_max`, `steep_roll`, `on_land`, `on_apex` + `release` |
+| `data/objects.json` | a throwable | `id`, `name`, `cost`, `launch`, `drag`, `g_mult`, `bounce`, `skid`, `slide_friction`, `spin`, `size`, `sprite`, `color`, `hint`; optional traits `fall_max`, `steep_keep`, `skip_deg`/`skip_keep`/`skip_bounce`, `align`, `bounces_max`, `steep_roll`, `sail`, `on_land`, `on_apex` + `release` |
 | `data/upgrades.json` | a shop upgrade | `id`, `name`, `desc`, `stat` (`power_mult`, `meter_mult`, `friction_mult`, `bounce_add`, `wind_bias`), `values[]` (per level), `costs[]` (one fewer) |
-| `data/landmarks.json` | a place on the ground | `id`, `name`, `at` (m), `bonus`, `shape`, `color`, `goal` |
+| `data/landmarks.json` | a place on the ground | `id`, `name`, `at` (m), `bonus`, `shape`, `color`, `goal`, `water` (width in m: splash zone) |
+| `data/sky.json` | a kind of thing in the air | `id`, `kind` (`cloud`, `bird`), `from`/`to`/`gap` (m), `y` band; clouds: `w`, `h`, `glide_s`, `sink`; birds: `r`, `speed`, `bob`, `keep`, `knock` |
 | `data/weather.json` | a day condition (later) | `id`, `wind_range`, `g_mult`, `drag_mult` |
 
 ```json
@@ -126,6 +134,7 @@ flowchart LR
 | MVP (single-player + shop) | Done 2026-12-05 |
 | First 6 extra objects | Done 2026-12-22 (12 objects, best angles 4-71°) |
 | Signature moves (splat, explode, spear, one big bounce, peasant drop) | Done 2026-12-22 |
+| Sky and water (clouds, birds, no bounces on water) | Done 2026-12-22 |
 | Wind + weather rounds | Pending (wind is weak at current drag; weather can fix that) |
 | In-flight nudge (one tap boost or flap) | Idea: the lever these games use to stay interesting |
 | Daily seed leaderboard (localStorage) | Pending |
@@ -149,7 +158,7 @@ flowchart LR
 
 - [x] Best-of-3 or total distance? → best single throw (Dan, 2026-12-05)
 - [ ] Coins per throw feel right? First upgrade is 1 throw away; the house is ~25 days in → playtest
-- [ ] Does landing in the sea need a splash/skim rule, or is reaching it enough?
+- [x] Does landing in the sea need a splash/skim rule? → yes, splash and stop, same as the river (2026-12-22)
 - [ ] Is the second giant *catching* (the picture) more fun than throwing further? → idea for the "throws at landing spot" issue
 
 ---

@@ -27,6 +27,25 @@ export function rollWind(day, T, m = NO_MODS) {
   return Math.round(Math.max(-T.wind_max, Math.min(T.wind_max, w)) * 10) / 10;
 }
 
+// Clouds and birds for a day, from the rows in data/sky.json. Same seed, same sky.
+export function placeSky(seed, rows) {
+  const sky = { clouds: [], birds: [] };
+  rows.forEach((row, k) => {
+    const rand = rng(seed * 6007 + k * 101 + 7), pick = ([a, b]) => a + (b - a) * rand();
+    for (let x = row.from + pick(row.gap) * rand(); x < row.to; x += pick(row.gap)) {
+      if (row.kind === 'cloud') sky.clouds.push({ x, y: pick(row.y), w: pick(row.w), h: row.h, row });
+      else sky.birds.push({ x, y: pick(row.y), speed: pick(row.speed), phase: rand() * 6.28, row });
+    }
+  });
+  return sky;
+}
+
+// Birds fly towards the giant and bob. `t` = seconds since the release.
+export const birdAt = (b, t) => [b.x - b.speed * t, b.y + b.row.bob * Math.sin(t * 2 + b.phase)];
+
+// Stretches of water, from landmarks with a `water` width: [from, to].
+export const waterFrom = landmarks => landmarks.filter(l => l.water).map(l => [l.at, l.at + l.water]);
+
 // Combine upgrade levels into one mods object.
 export function modsFrom(upgrades, levels) {
   const m = { ...NO_MODS };
@@ -50,7 +69,7 @@ const ON_APEX = {
 };
 
 // Fly one object from a starting state until it stops.
-function fly(start, obj, T, m, wind, objs) {
+function fly(start, obj, T, m, wind, objs, env) {
   const dt = T.dt;
   let { x, y, vx, vy } = start;
   const bounce = Math.min(T.bounce_cap, obj.bounce + m.bounce_add);
@@ -61,6 +80,9 @@ function fly(start, obj, T, m, wind, objs) {
   let rot = obj.align ? heading() : 0;
   const path = [[x, y, rot]], events = [];
   let maxY = y, bounces = 0, landX = null, slideFrom = null, sliding = false, apex = false, steps = 0, pieces = [], end = 'stop';
+  const { clouds = [], birds = [], water = [] } = env, t0 = (start.from || 0) * dt, met = new Set();
+  const wet = () => water.some(([a, b]) => x >= a && x <= b);
+  let glide = 0, sink = 0; // seconds of cloud glide left, and its capped sink speed
   const mark = (type, v) => events.push({ i: path.length, type, x, y, v });
 
   for (; steps < T.max_steps; steps++) {
@@ -68,7 +90,15 @@ function fly(start, obj, T, m, wind, objs) {
       vx += obj.drag * (wind - vx) * dt;
       vy += (-T.gravity * obj.g_mult - obj.drag * vy) * dt;
       if (obj.fall_max && vy < -obj.fall_max) vy = -obj.fall_max; // wool/sail: capped sink speed
+      if (glide > 0 && vy < 0) { vy = Math.max(vy, -sink); glide -= dt; }
       x += vx * dt; y += vy * dt;
+      for (const c of clouds) if (!met.has(c) && Math.abs(x - c.x) < c.w / 2 && Math.abs(y - c.y) < c.h / 2) {
+        met.add(c); glide = c.row.glide_s * (obj.sail || 1); sink = c.row.sink; mark('cloud', Math.abs(vy));
+      }
+      for (const b of birds) if (!met.has(b) && Math.abs(x - b.x) < 120) {
+        const [bx, by] = birdAt(b, t0 + steps * dt);
+        if (Math.hypot(x - bx, y - by) < b.row.r + obj.size * 0.4) { met.add(b); vx *= b.row.keep; vy -= b.row.knock; mark('bird', Math.abs(vx)); }
+      }
       if (!apex && vy <= 0) {
         apex = true;
         if (obj.on_apex) { pieces = ON_APEX[obj.on_apex](obj, { x, y, vx, vy }, objs).map(p => ({ ...p, from: path.length })); mark(obj.on_apex, Math.abs(vx)); }
@@ -77,6 +107,7 @@ function fly(start, obj, T, m, wind, objs) {
         y = 0;
         if (landX === null) landX = x;
         const v = Math.hypot(vx, vy);
+        if (wet()) { end = 'splash'; mark(end, v); path.push([x, 0, rot]); break; } // water: no bounces allowed
         // Hitting the ground costs horizontal speed. Shallow hits keep the object's
         // `skid` share; steep hits (45°+) keep only impact_keep_steep.
         const impactDeg = (Math.atan2(-vy, Math.abs(vx)) * 180) / Math.PI;
@@ -99,6 +130,7 @@ function fly(start, obj, T, m, wind, objs) {
       if (Math.abs(vx) <= dv || Math.abs(vx) < T.stop_speed) { vx = 0; path.push([x, 0, rot]); break; }
       vx -= Math.sign(vx) * dv;
       x += vx * dt;
+      if (wet()) { end = 'splash'; mark(end, Math.abs(vx)); path.push([x, 0, rot]); break; }
     }
     if (obj.align) rot = sliding ? rot + (-Math.PI / 2 - rot) * Math.min(1, dt * 6) : heading();
     else rot += obj.spin * (vx >= 0 ? 1 : -1) * dt * (sliding ? 0.5 : 1);
@@ -118,12 +150,13 @@ function afterImpact(obj, T, vx, vy, deg) {
 // Simulate one throw. Returns the sampled path [x, y, rot], the distance and stats.
 // `pieces` are objects released mid-flight (each a full flight, starting at path index `from`).
 // Distance = the furthest piece. `objs` (id → row) is needed for objects that release others.
-export function simulate({ angle, power, wind }, obj, T, m = NO_MODS, objs = {}) {
+// `env` is the world on that day: { clouds, birds, water } (see placeSky, waterFrom).
+export function simulate({ angle, power, wind }, obj, T, m = NO_MODS, objs = {}, env = {}) {
   const p = T.power_min_frac + (1 - T.power_min_frac) * Math.max(0, Math.min(1, power));
   const speed = T.power_max * m.power_mult * obj.launch * p;
   const rad = (angle * Math.PI) / 180;
-  const f = fly({ x: 0, y: T.release_height, vx: speed * Math.cos(rad), vy: speed * Math.sin(rad) }, obj, T, m, wind, objs);
-  const pieces = f.pieces.map(q => ({ obj: q.obj, from: q.from, ...fly(q, q.obj, T, m, wind, objs) }));
+  const f = fly({ x: 0, y: T.release_height, vx: speed * Math.cos(rad), vy: speed * Math.sin(rad) }, obj, T, m, wind, objs, env);
+  const pieces = f.pieces.map(q => ({ obj: q.obj, from: q.from, ...fly(q, q.obj, T, m, wind, objs, env) }));
   const far = Math.max(f.x, ...pieces.map(q => q.x));
   // `lead` is the piece that sets the distance: -1 for the thrown object itself.
   const lead = pieces.findIndex(q => q.x === far && far > f.x);

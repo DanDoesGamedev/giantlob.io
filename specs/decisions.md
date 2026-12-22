@@ -26,3 +26,6 @@ Newest at the bottom. Never edit an old entry; add a new one that supersedes it.
 | 2026-12-22 | House: distance = the **furthest piece**, house or peasant. Released peasants get low drag so one of them normally sets the score | Dan's call (#4) |  |
 | 2026-12-22 | Splats and explosions pay no extra coins | Simplest rule: coins = distance. Revisit if they feel unrewarded |  |
 | 2026-12-22 | Five more objects: haystack, wagon, knight, church bell, castle tower (12 in total). New optional field `steep_roll`: part of a steep fall becomes forward speed | Best angles above 48° were impossible: every other trait pulls towards 45°. One small field opens the 50-75° range (#3) |  |
+| 2026-12-22 | Clouds give a **timed glide** (boat ×5 via `sail`); birds **move** on a set path from the day seed | Dan's call (#13) |  |
+| 2026-12-22 | River and sea stop everything, sliders included | Issue #13: no bounces allowed. Also caps runaway slides once upgraded |  |
+| 2026-12-22 | **Scout strip** under the HUD while aiming (clouds, birds, water, last arc) | Clouds sit far outside the aiming view; without a map nobody could aim for one |  |
