@@ -1,0 +1,6 @@
+[
+  {"id": "calm", "name": "Calm", "weight": 5, "from_day": 1, "wind_range": [0, 6], "g_mult": 1, "drag_mult": 1, "sky_top": "#0b1430", "sky_bottom": "#1d3a5f", "fx": null, "hint": ""},
+  {"id": "gale", "name": "Gale", "weight": 2, "from_day": 4, "wind_range": [15, 24], "g_mult": 1, "drag_mult": 1.5, "sky_top": "#12232b", "sky_bottom": "#3f6b70", "fx": "streaks", "hint": "Strong steady wind: draggy things feel it most."},
+  {"id": "storm", "name": "Storm", "weight": 2, "from_day": 6, "wind_range": [4, 10], "gust": {"amp": 26, "period": 5}, "g_mult": 1.12, "drag_mult": 1.8, "sky_top": "#090b16", "sky_bottom": "#2b2f45", "fx": "rain", "hint": "Heavy rain and gusts that change mid-flight."},
+  {"id": "festival", "name": "Giants' festival", "weight": 2, "from_day": 8, "wind_range": [0, 4], "g_mult": 0.6, "drag_mult": 1, "sky_top": "#22103a", "sky_bottom": "#6b2f5c", "fx": "lanterns", "hint": "Everyone feels lighter: low gravity today."}
+]

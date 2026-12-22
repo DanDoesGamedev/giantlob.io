@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { simulate as sim, meter, rollWind, modsFrom, placeSky, birdAt, waterFrom, NO_MODS } from '../sim.js';
+import { simulate as sim, meter, rollDay, modsFrom, placeSky, birdAt, waterFrom, NO_MODS } from '../sim.js';
 
 const J = f => JSON.parse(readFileSync(new URL(`../data/${f}.json`, import.meta.url), 'utf8'));
-const T = J('tunables'), O = J('objects'), U = J('upgrades'), L = J('landmarks'), SKY = J('sky');
+const T = J('tunables'), O = J('objects'), U = J('upgrades'), L = J('landmarks'), SKY = J('sky'), W = J('weather');
 const OBJS = Object.fromEntries(O.map(o => [o.id, o]));
 // Every test may throw an object that releases others, so the rows always come along.
 const simulate = (t, o, T, m = NO_MODS, env = {}) => sim(t, o, T, m, OBJS, env);
@@ -154,11 +154,31 @@ test('throwing backwards scores 0', () => {
   assert.equal(r.distance, 0);
 });
 
-test('wind is fixed per day and inside the range', () => {
+test('same day, same weather; wind inside its range; the first days are calm', () => {
+  const seen = new Set();
   for (let d = 1; d < 200; d++) {
-    const w = rollWind(d, T);
-    assert.equal(w, rollWind(d, T));
-    assert.ok(Math.abs(w) <= T.wind_max);
+    const a = rollDay(d, W, NO_MODS, d);
+    assert.deepEqual(a, rollDay(d, W, NO_MODS, d));
+    assert.ok(Math.abs(a.wind) <= a.weather.wind_range[1]);
+    assert.ok(d >= a.weather.from_day);
+    seen.add(a.weather.id);
+  }
+  assert.equal(seen.size, W.length, 'every weather turns up');
+  for (const d of [1, 2, 3]) assert.equal(rollDay(d, W, NO_MODS, d).weather.id, 'calm');
+});
+
+test('the Weather charm leans the wind your way', () => {
+  const sum = m => Array.from({ length: 100 }, (_, d) => rollDay(d, W, m).wind).reduce((a, b) => a + b);
+  assert.ok(sum({ ...NO_MODS, wind_bias: 3 }) > sum(NO_MODS) + 100);
+});
+
+test('each weather changes the best angle for at least a third of the objects', () => {
+  const best = (o, env, wind) => { let b = [0, 0]; for (let angle = 0; angle <= 84; angle += 2) { const d = simulate({ angle, power: 1, wind }, o, T, NO_MODS, env).distance; if (d > b[0]) b = [d, angle]; } return b; };
+  const calm = O.map(o => best(o, {}, 0));
+  for (const w of W.filter(w => w.id !== 'calm')) {
+    const env = { weather: w, gust: w.gust && { ...w.gust, phase: 1 } };
+    const moved = O.filter((o, i) => Math.abs(best(o, env, w.wind_range[1])[1] - calm[i][1]) >= 4 || Math.abs(best(o, env, -w.wind_range[1])[1] - calm[i][1]) >= 4);
+    assert.ok(moved.length >= O.length / 3, `${w.id} moves only ${moved.map(o => o.id)}`);
   }
 });
 
@@ -191,5 +211,5 @@ test('the sea is out of reach at the start but reachable when maxed with a tailw
   const best = (m, wind, objs = O) => Math.max(...objs.flatMap(o => Array.from({ length: 86 }, (_, a) => simulate({ angle: a, power: 1, wind }, o, T, m, { water: waterFrom(L) }).distance)));
   assert.ok(best(NO_MODS, 0, [O[0]]) < sea / 4, 'not reachable on day 1');
   const max = modsFrom(U, Object.fromEntries(U.map(u => [u.id, u.costs.length])));
-  assert.ok(best(max, T.wind_max) >= sea, 'reachable when maxed');
+  assert.ok(best(max, W[0].wind_range[1]) >= sea, 'reachable when maxed');
 });
