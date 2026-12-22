@@ -1,9 +1,9 @@
 {
   "title": "Giant Lob",
-  "tag": "Throwing launcher · 1p",
+  "tag": "Throwing launcher · 1-2p, online too",
   "detail": "You're a giant. Throw rocks, cows and houses further every day, buy bigger arms, and reach the sea.",
   "status": "live",
-  "version": "1.0",
+  "version": "1.1",
   "order": 100,
   "shots": {
     "steps": [

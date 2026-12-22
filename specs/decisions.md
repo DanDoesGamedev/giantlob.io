@@ -50,3 +50,4 @@ Newest at the bottom. Never edit an old entry; add a new one that supersedes it.
 | 2026-12-22 | Siege stars count throws used, six levels | Levels carry 2 to 4 objects; counting leftovers would cap small levels |  |
 | 2026-12-22 | Tutorial = five tips over the first campaign throws, skippable, replayable from ☰ → Settings; players past day 1 never see it | Learning by throwing beats a page of text; the title screen lost its how-to lines |  |
 | 2026-12-22 | Hub screenshots now start from the daily lob | It has no tutorial tips over it, and shows a different object each day |  |
+| 2026-12-22 | Version **1.1** | Dan asked for +0.1 with this update |  |
