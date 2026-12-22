@@ -3,6 +3,7 @@
   "grass":   { "count": [2, 4],  "life": [0.4, 0.9],  "speed": [4, 12], "size": [0.12, 0.3], "gravity": 16, "spread": 150, "dirMode": "up", "jitter": 1, "color": "#4f9a5c", "alpha": [1, 0.2] },
   "puff":    { "count": [2, 4],  "life": [0.5, 1],    "speed": [1, 4],  "size": [0.6, 1.2], "grow": 2.5, "drag": 2, "spread": 160, "dirMode": "up", "jitter": 1.5, "color": "#b9a888", "alpha": [0.5, 0] },
   "skid":    { "count": [1, 2],  "life": [0.25, 0.5], "speed": [1, 4],  "size": [0.2, 0.5], "grow": 1, "gravity": 6, "spread": 100, "dirMode": "up", "jitter": 0.6, "color": "#8a6f4a", "alpha": [0.7, 0] },
+  "rubble":  { "count": [4, 7],  "life": [0.5, 1.1],  "speed": [4, 13], "size": [0.4, 1], "gravity": 26, "spread": 220, "dirMode": "up", "jitter": 2, "color": "#a08f7a", "alpha": [1, 0.3] },
   "splat":   { "count": [9, 14], "life": [0.5, 1.1],  "speed": [5, 15], "size": [0.25, 0.7], "gravity": 24, "spread": 150, "dirMode": "up", "jitter": 1, "color": "#f2efe6", "alpha": [1, 0.4] },
   "fire":    { "count": [16, 22], "life": [0.35, 0.9], "speed": [4, 20], "size": [0.4, 1.1], "drag": 2.5, "spread": 200, "dirMode": "up", "jitter": 1, "color": "#fb923c", "alpha": [1, 0] },
   "smoke":   { "count": [6, 9],  "life": [0.8, 1.6],  "speed": [2, 6],  "size": [0.8, 1.6], "grow": 2, "gravity": -3, "drag": 1.5, "spread": 180, "dirMode": "up", "jitter": 2, "color": "#4b5563", "alpha": [0.6, 0] },

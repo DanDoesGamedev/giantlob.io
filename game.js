@@ -4,9 +4,10 @@ import { dateKey, dailyPlan, shareLine, targetTurns, missBy, winnerOf, versusTur
 import { createFx } from './fx.js';
 import { createAudio } from './audio.js';
 import { openRoom } from './net.js';
+import { parseMap, goalsLeft, strike } from './siege.js';
 
 const load = f => fetch(`data/${f}.json`).then(r => r.json());
-const [T, OBJECTS, UPGRADES, LANDMARKS, SKY, WEATHER, FX, AUDIO, STORY, DAILY, TARGET, VERSUS, GIANTS] = await Promise.all(['tunables', 'objects', 'upgrades', 'landmarks', 'sky', 'weather', 'fx', 'audio', 'story', 'daily', 'target', 'versus', 'giants'].map(load));
+const [T, OBJECTS, UPGRADES, LANDMARKS, SKY, WEATHER, FX, AUDIO, STORY, DAILY, TARGET, VERSUS, GIANTS, SIEGE] = await Promise.all(['tunables', 'objects', 'upgrades', 'landmarks', 'sky', 'weather', 'fx', 'audio', 'story', 'daily', 'target', 'versus', 'giants', 'levels'].map(load));
 const OBJ = Object.fromEntries(OBJECTS.map(o => [o.id, o]));
 
 const canvas = document.getElementById('game');
@@ -40,6 +41,8 @@ const mods = () => modsFrom(UPGRADES, P.levels);
 //   seed()   { seed, day } for weather and sky     hud()   chips shown top right
 //   land()   called once when everything has stopped (usually ends in a result card)
 //   shop     whether coins and the shop exist      sent(t) called when a throw leaves the hand
+//   env()    fixed wind and sky instead of the seed's
+//   hit(f)   change a flight before it plays         draw()  extra scenery      fit  furthest metre to keep in view
 //   shopper() whose shop it is (default: P)         leave()  called on the way back to the title
 const solo = {
   shop: true,
@@ -61,6 +64,7 @@ const guest = (o = {}) => ({ ...fresh(), landmarks: LANDMARKS.map(l => l.id), ..
 let wind, env;
 // Everything the day seed decides: weather, wind and what is in the sky.
 function newDay() {
+  if (mode.env) { ({ wind, env } = mode.env()); return; }
   const { seed, day } = mode.seed(), d = rollDay(seed, WEATHER, mods(), day);
   wind = d.wind;
   env = { ...placeSky(seed, SKY), water: waterFrom(LANDMARKS), weather: d.weather, gust: d.gust };
@@ -87,7 +91,7 @@ function resize() {
 addEventListener('resize', resize);
 
 // Fit the giant by height, but never so close that the giant + power meter overflow a narrow (portrait) screen.
-const basePpm = () => Math.min((H * T.view_giant_frac) / T.giant_height, (W * T.view_home_frac) / T.view_home_left_m);
+const basePpm = () => Math.min(mode.fit ? W / (mode.fit + T.view_home_left_m) : Infinity, (H * T.view_giant_frac) / T.giant_height, (W * T.view_home_frac) / T.view_home_left_m);
 const groundY = () => H * T.view_ground_frac;
 const homeCamX = () => -T.view_home_left_m;
 const sx = wx => (wx - cam.x) * cam.ppm;
@@ -147,6 +151,7 @@ function throwNow(dist) {
   const events = [{ obj, f: sim, from: 0 }, ...sim.pieces.map(p => ({ obj: p.obj, f: p, from: p.from }))]
     .flatMap(q => q.f.events.map(e => ({ ...e, i: e.i + q.from, obj: q.obj }))).sort((a, b) => a.i - b.i);
   flight = { sim, obj, idx: 0, frames, events, next: 0, done: 0, dist: dist ?? sim.distance };
+  mode.hit?.(flight);
   swing = { from: armAngle(), t: 0 };
   const a = (angle * Math.PI) / 180;
   audio.play('throw');
@@ -237,6 +242,7 @@ $('play').addEventListener('click', () => startMode(solo, save));
 $('daily').addEventListener('click', () => startMode(daily));
 $('target').addEventListener('click', () => startMode(target));
 $('versus').addEventListener('click', () => startMode(versus));
+$('siege').addEventListener('click', () => startMode(siege));
 
 function startMode(m, player) {
   mode = m; lastArc = null; flight = null;
@@ -486,6 +492,99 @@ const versus = {
     const again = () => { const seed = matchSeed(); this.net?.send({ t: 'start', seed }); this.begin(seed); };
     showCard(`${html}<h2>${text}</h2>${this.me === 1 ? '<p id="rematch">The host can start a rematch.</p>' : '<p id="rematch"></p>'}`,
       [...(this.me === 1 ? [] : [['Rematch', again, 'gold']]), ['Title', toTitle]]);
+  },
+};
+// ---------- Siege: a fixed set of objects against a structure. Rules in siege.js, levels in data/levels.json ----------
+const SIEGE_KEY = 'giantlob.siege';
+let siegeStars = {};
+try { siegeStars = JSON.parse(localStorage.getItem(SIEGE_KEY) || '{}') || {}; } catch { /* storage blocked */ }
+const stars = n => '★'.repeat(n) + '☆'.repeat(3 - n);
+
+const siege = {
+  level: null, blocks: [], shown: [], fit: 0,
+  start() { this.menu(); return false; },
+  leave() { this.level = null; this.fit = 0; this.blocks = this.shown = []; },
+  menu() {
+    this.leave(); P = guest({ levels: SIEGE.levels }); newDay(); resetCam();
+    const rows = SIEGE.list.map((l, i) => {
+      const open = i === 0 || siegeStars[SIEGE.list[i - 1].id], n = siegeStars[l.id] || 0;
+      return `<button data-level="${i}" ${open ? '' : 'disabled'}>${i + 1}. ${l.name}<small>${open ? stars(n) : 'Locked'}</small></button>`;
+    }).join('');
+    showCard(`<h2>Siege</h2><p>Break every <b class="gold">banner</b>. Each object can be thrown once.</p><div class="levels">${rows}</div>`, [['Title', toTitle]]);
+    $('resultCard').querySelectorAll('[data-level]').forEach(b => { b.onclick = () => this.play(+b.dataset.level); });
+  },
+  play(n) {
+    const l = SIEGE.list[n]; this.n = n; this.level = l; this.fit = l.at + l.map[0].length * SIEGE.cell + 8;
+    this.blocks = parseMap(l.map, SIEGE.kinds); this.shown = this.blocks.map(b => ({ ...b, dy: b.y, max: b.hp }));
+    P = guest({ levels: SIEGE.levels, unlocked: [...l.objects], selected: l.objects[0] });
+    flight = null; lastArc = null; toAim();
+  },
+  env() { return { wind: this.level?.wind || 0, env: { clouds: [], birds: [], water: [], weather: WEATHER[0], gust: null } }; },
+  seed: () => ({ seed: 1, day: 1 }),
+  hud() {
+    if (!this.level) return '';
+    return `<span class="chip gold"><b>${this.level.name}</b></span><span class="chip">Banners <b>${goalsLeft(this.shown)}</b></span><span class="chip">Throws <b>${P.unlocked.length}</b></span>${weatherChip()}`;
+  },
+  // Work out what the flight breaks, cut it short where it was stopped, and queue the events to play.
+  hit(f) {
+    const s = strike(this.blocks, f.sim, f.obj, this.level, SIEGE); this.blocks = s.after;
+    for (const { flight: q, i } of s.stops) { // it drops to the ground from where it was stopped
+      const from = q.from || 0, cut = i - from, [x, y, rot] = q.path[cut];
+      q.path = q.path.slice(0, cut + 1); q.events = [];
+      f.events = f.events.filter(e => e.i <= i || (q === f.sim ? !(e.obj === f.obj) : !(e.obj === q.obj)));
+      if (q === f.sim && f.sim.pieces.some(p => p.from > i)) f.sim.pieces = [];
+      q.end = q.end === 'explode' || q.end === 'splat' ? q.end : 'stop';
+      if (q.end === 'explode') q.path.push([x, y, rot]);
+      else for (let t = T.dt, h = y; h > 0; t += T.dt) { h = Math.max(0, y - 0.5 * T.gravity * t * t); q.path.push([x - Math.min(2, t * 2), h, rot]); }
+    }
+    f.events.push(...s.events.map(e => ({ ...e, v: T.fx_full_speed * 0.6 })));
+    if (s.last >= 0) f.events.push({ i: s.last + 8, type: 'collapse', broken: s.broken, x: this.level.at, y: 0, v: 0, obj: f.obj });
+    f.events.sort((a, b) => a.i - b.i);
+    f.sim.lead = -1;
+    f.frames = Math.max(s.last + 150, f.sim.path.length, ...f.sim.pieces.map(p => p.from + p.path.length));
+  },
+  // Play one siege event on the blocks you can see.
+  show(e) {
+    if (e.type === 'collapse') {
+      const now = new Map(this.blocks.map(b => [b.id, b]));
+      for (const b of this.shown) { const n = now.get(b.id); if (n) { b.y = n.y; b.hp = n.hp; } }
+      for (const b of this.shown) if (e.broken.includes(b.id)) { const x = this.level.at + (b.x + 0.5) * SIEGE.cell; puff('rubble', x, b.dy * SIEGE.cell, 3); puff('puff', x, 0, 2); }
+      if (!e.broken.length && !this.shown.some(b => Math.abs(b.dy - b.y) > 0.1)) return;
+      this.shown = this.shown.filter(b => !e.broken.includes(b.id)); ui();
+      return;
+    }
+    const b = this.shown.find(b => b.id === e.id); if (!b) return;
+    if (e.type === 'smash') { this.shown = this.shown.filter(q => q !== b); if (b.goal) ui(); } else b.hp = Math.max(1, b.hp - 1);
+  },
+  draw(dt) {
+    if (!this.level) return;
+    const c = SIEGE.cell;
+    for (const b of this.shown) {
+      b.dy = b.dy > b.y ? Math.max(b.y, b.dy - dt * 9) : b.y;
+      const x = this.level.at + b.x * c, y = b.dy * c, k = SIEGE.kinds[b.kind];
+      if (b.goal) {
+        rect(x + 0.4, y, c - 0.8, 1.2, '#7a5a1a'); rect(x + c / 2 - 0.2, y, 0.4, c, '#e5e7eb');
+        const w = Math.sin(performance.now() / 260 + b.x) * 0.3; poly([[x + c / 2 + 0.2, y + c], [x + c + 0.6, y + c - 1 + w], [x + c / 2 + 0.2, y + c - 2.4]], k.color); continue;
+      }
+      rect(x, y, c, c, '#10162a'); rect(x + 0.15, y + 0.15, c - 0.3, c - 0.3, k.color); rect(x + 0.15, y + c - 0.8, c - 0.3, 0.6, '#ffffff22');
+      if (b.kind === 'b') for (const h of [1.6, 3.3]) rect(x + 0.15, y + h, c - 0.3, 0.2, '#00000033');
+      if (b.kind === 'w') for (const h of [1.4, 2.9]) rect(x + h, y + 0.15, 0.2, c - 0.3, '#00000033');
+      if (b.hp < b.max) { ctx.strokeStyle = '#10162a'; ctx.lineWidth = Math.max(1.5 * dpr, 0.3 * cam.ppm); ctx.beginPath(); [[0.2, 0.9], [0.45, 0.6], [0.35, 0.4], [0.7, 0.1]].forEach(([u, v], i) => ctx[i ? 'lineTo' : 'moveTo'](sx(x + u * c), sy(y + v * c))); ctx.stroke(); }
+    }
+  },
+  land() {
+    const l = this.level, left = goalsLeft(this.blocks);
+    P.unlocked = P.unlocked.filter(id => id !== P.selected);
+    if (left && P.unlocked.length) { P.selected = P.unlocked[0]; toAim(); return; }
+    if (left) {
+      audio.play('coin');
+      showCard(`<h2>Still standing</h2><p>${left} banner${left > 1 ? 's' : ''} left, and nothing left to throw.</p>`, [['Try again', () => this.play(this.n), 'gold'], ['Levels', () => this.menu()]]); return;
+    }
+    const used = l.objects.length - P.unlocked.length, n = Math.max(1, 4 - used), more = this.n + 1 < SIEGE.list.length;
+    if (n > (siegeStars[l.id] || 0)) { siegeStars[l.id] = n; try { localStorage.setItem(SIEGE_KEY, JSON.stringify(siegeStars)); } catch { /* storage blocked */ } }
+    audio.play('record');
+    showCard(`<h2>${l.name}: rubble!</h2><div class="big gold">${stars(n)}</div><p>${used === 1 ? 'In one throw!' : `${used} throws. Fewer throws, more stars.`}</p>`,
+      [...(more ? [['Next level', () => this.play(this.n + 1), 'gold']] : []), ['Again', () => this.play(this.n)], ['Levels', () => this.menu()]]);
   },
 };
 // An invite link opens the join card with the code filled in.
@@ -785,7 +884,7 @@ function drawWorld(t) {
 
   // Landmarks in view
   const left = cam.x - 120, right = cam.x + W / cam.ppm + 120;
-  for (const l of LANDMARKS) {
+  if (mode !== siege) for (const l of LANDMARKS) {
     if (l.at < left - 1e5 || l.at > right) continue;
     const h = SHAPES[l.shape]?.(l, t) ?? 6;
     if (l.at > left) label(l.name, l.at, h + 3, P.landmarks.includes(l.id) ? '#9fb0d0' : '#ffffff');
@@ -803,7 +902,7 @@ function drawWorld(t) {
     for (const [rad, col] of [[6, '#ef444466'], [3.5, '#ffffff88'], [1.4, '#ef4444']]) { ctx.beginPath(); ctx.ellipse(sx(mode.spot), sy(0), Math.max(rad * cam.ppm, rad * 1.5 * dpr), Math.max(rad * 0.2 * cam.ppm, 1.5 * dpr), 0, 0, 7); ctx.fillStyle = col; ctx.fill(); }
     flag(mode.spot, '#ef4444', `${mode.spot.toFixed(1)} m`);
   }
-  if (mode === target) return;
+  if (mode === target || mode === siege) return;
   if (P.best > 0) flag(P.best, '#fbbf24', `Best ${fmt(P.best)} m`);
   if (P.last && Math.abs(P.last - P.best) > 1) flag(P.last, '#22d3ee', `${fmt(P.last)} m`);
 }
@@ -825,10 +924,15 @@ const EVENT_FX = {
   cloud(e) { puff('wisp', e.x, e.y); },
   bird(e) { puff('feather', e.x, e.y); },
   release(e) { puff('smoke', e.x, e.y); },
+  // Siege
+  crack(e) { puff('rubble', e.x, e.y); siege.show(e); },
+  smash(e) { puff('rubble', e.x, e.y, 3); puff('puff', e.x, e.y, 2); siege.show(e); },
+  blast(e) { puff('fire', e.x, e.y, 2); puff('smoke', e.x, e.y); puff('blast', e.x, e.y); },
+  collapse(e) { siege.show(e); },
 };
-const HEAVY = new Set(['bounce', 'land', 'splat', 'explode', 'splash']);
+const HEAVY = new Set(['bounce', 'land', 'splat', 'explode', 'splash', 'smash', 'crack', 'blast']);
 
-const EVENT_SOUND = { bounce: 'thud', land: 'thud', splat: 'splat', explode: 'explode', splash: 'splash', cloud: 'cloud', bird: 'bird', release: 'release' };
+const EVENT_SOUND = { bounce: 'thud', land: 'thud', splat: 'splat', explode: 'explode', splash: 'splash', cloud: 'cloud', bird: 'bird', release: 'release', crack: 'thud', smash: 'crunch', blast: 'explode', collapse: 'crunch' };
 
 function onFlightEvent(e) {
   const k = Math.min(1.6, e.v / T.fx_full_speed), ground = e.type === 'bounce' || e.type === 'land';
@@ -950,7 +1054,7 @@ function frame(t) {
     const ppmT = Math.min(basePpm(), (groundY() - 70 * dpr) / (y + T.view_top_margin_m));
     const k = 1 - Math.exp(-T.camera_smooth * dt);
     cam.ppm += (ppmT - cam.ppm) * k;
-    const xT = Math.max(homeCamX(), x - (W * T.camera_lead_frac) / cam.ppm);
+    const xT = mode.fit ? homeCamX() : Math.max(homeCamX(), x - (W * T.camera_lead_frac) / cam.ppm);
     cam.x += (xT - cam.x) * k;
     if (f.idx >= f.frames - 1) {
       f.done += dt;
@@ -966,6 +1070,7 @@ function frame(t) {
   drawWorld(t);
   WEATHER_FX[env.weather.fx]?.(t);
   drawSky();
+  mode.draw?.(dt);
   const arm = armAngle(), held = state === 'aim' || state === 'charge' || state === 'title' || state === 'wait';
   asGiant(P.look, () => {
     drawGiant(arm);
@@ -977,7 +1082,7 @@ function frame(t) {
   }
   drawFx();
   ctx.restore();
-  if (state === 'aim' || state === 'charge') { drawAim(); drawScout(); }
+  if (state === 'aim' || state === 'charge') { drawAim(); if (!mode.fit) drawScout(); }
 
   requestAnimationFrame(frame);
 }

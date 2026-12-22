@@ -45,3 +45,6 @@ Newest at the bottom. Never edit an old entry; add a new one that supersedes it.
 | 2026-12-22 | Versus: **hotseat or online room**, 5 throws each, best throw wins, giant size/hat/skin cosmetic only | Dan's calls (#11) |  |
 | 2026-12-22 | Catch-up = half of the coins **and** landmark bonuses the other giant earns; both start with 100 coins | Bonuses are most of the early income; the shop matters from throw one |  |
 | 2026-12-22 | PeerJS is stored in the repo and only loaded for online rooms | No third-party script for everyone else, and it still works if the CDN goes away |  |
+| 2026-12-22 | Siege (Angry Birds mode) is an **alternative mode** | Dan's call (#9, reversing "out of scope"); #8 stays on hold |  |
+| 2026-12-22 | Siege blocks break and fall by simple grid rules, no physics library | Same result every time, so tests can prove every level is winnable |  |
+| 2026-12-22 | Siege stars count throws used, six levels | Levels carry 2 to 4 objects; counting leftovers would cap small levels |  |

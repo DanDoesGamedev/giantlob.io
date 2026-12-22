@@ -72,6 +72,15 @@ A mode is an object in `game.js` with `seed()`, `hud()`, `land()` and `shop`; th
 | **Daily lob** | Three set objects with set upgrades (`data/daily.json`); weather and sky from the date. Best distance and a share line. Replay as often as you like |
 | **Hit the spot** | Two players, one device. One sets a spot with any throw, the other gets one throw to land on it with a different object, same weather. Two spots each; smallest total miss wins (`data/target.json`) |
 | **Versus** | Two giants, 5 throws each, best single throw wins (`data/versus.json`). Own coins and shop; each also gets half of what the other earns. Same weather for both throws of a round. Same device, or an online room with a five-letter code. Skin, hat and size are looks only (`data/giants.json`) |
+| **Siege** | Break every banner on a structure; each object once. One throw = 3 stars, two = 2, more = 1. Levels unlock in order |
+
+### Siege rules (`siege.js`)
+| Rule | Detail |
+|---|---|
+| Flight | The normal `simulate()`, with fixed upgrades and a fixed wind per level |
+| Damage | Each object has `smash` in `data/objects.json`: how many hits of block health it can plough through before it stops. The peasant explodes instead |
+| Falling | A row of touching blocks holds itself up while any block in it rests on something. Otherwise the row drops straight down and loses 1 health |
+| New level | A row in `data/levels.json`: letters for blocks (`w` wood 1, `b` brick 2, `s` stone 4, `G` banner). The tests find a way to win it and check random throws win less than 60% |
 
 ### Online rooms
 | Part | How |
