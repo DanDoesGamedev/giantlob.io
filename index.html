@@ -19,8 +19,6 @@
                  font-family: system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
     canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; }
     button { font: inherit; color: inherit; cursor: pointer; }
-    .quit { position: fixed; top: 12px; left: 12px; padding: 6px 12px; border: 1px solid var(--accent);
-            color: var(--accent); text-decoration: none; border-radius: 6px; background: #070b18cc; z-index: 5; }
     #hud { position: fixed; top: 10px; right: 10px; left: 90px; display: flex; flex-wrap: wrap; justify-content: flex-end;
            gap: 6px; pointer-events: none; font-size: 14px; z-index: 4; }
     .chip { background: #070b18cc; border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; white-space: nowrap; }
@@ -53,10 +51,9 @@
     h3 { margin: 14px 0 2px; font-size: 14px; text-transform: uppercase; letter-spacing: .08em; opacity: .7; }
     .reset { background: none !important; border-color: #f87171 !important; color: #f87171; }
   </style>
+  <script src="/ddgd-menu.js"></script>
 </head>
 <body>
-  <!-- Every DDGD game keeps a Quit button back to the hub -->
-  <a class="quit" href="/">Quit</a>
   <canvas id="game"></canvas>
   <div id="hud"></div>
   <div id="hint"></div>
@@ -67,7 +64,7 @@
     <p>You're a giant. Throw things as far as you can.</p>
     <p><b>Drag</b> to aim. <b>Hold</b> for power (it goes up <i>and</i> down). <b>Let go</b> to throw.</p>
     <p>Coins buy bigger arms and better things to throw. Reach <b>the sea</b>.</p>
-    <div class="actions"><button id="play">Play</button></div>
+    <div class="actions"><button id="play">Play</button><a class="ddgd-quit" href="/">Quit game</a></div>
   </div></div>
 
   <div class="panel" id="result"><div class="card" id="resultCard"></div></div>
