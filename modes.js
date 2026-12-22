@@ -27,3 +27,21 @@ export const targetTurns = rounds => Array.from({ length: rounds }, () => [[0, '
 export const missBy = (spot, dist) => Math.round(Math.abs(spot - dist) * 10) / 10;
 // Lowest wins (`sign` 1) or highest wins (`sign` -1). Returns the player index, or -1 for a draw.
 export const winnerOf = ([a, b], sign = 1) => (a === b ? -1 : (a - b) * sign < 0 ? 0 : 1);
+
+// ---------- Versus ----------
+export const versusTurns = throws => Array.from({ length: throws * 2 }, (_, i) => i % 2);
+export const catchUp = (coins, share) => Math.floor(coins * share);
+
+const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+export const makeCode = (rand = Math.random) => Array.from({ length: 5 }, () => LETTERS[Math.floor(rand() * LETTERS.length)]).join('');
+export const cleanCode = text => String(text || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5);
+
+// Everything that arrives from the other browser goes through these two: only known ids and sane numbers get in.
+export const cleanLook = (look, giants) => Object.fromEntries(Object.entries(giants).map(([part, rows]) => [part, (rows.find(r => r.id === look?.[part]) || rows[0]).id]));
+export function cleanThrow(m, objects, upgrades, T) {
+  const num = (v, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null);
+  const t = { n: m.n, angle: num(m.angle, T.angle_min, T.angle_max), power: num(m.power, 0, 1), dist: num(m.dist, 0, 1e6), coins: num(m.coins, 0, 1e9),
+    obj: objects.some(o => o.id === m.obj) ? m.obj : null,
+    levels: Object.fromEntries(upgrades.map(u => [u.id, Math.round(num(m.levels?.[u.id], 0, u.costs.length) ?? 0)])) };
+  return Number.isInteger(t.n) && Object.values(t).every(v => v !== null) ? t : null;
+}

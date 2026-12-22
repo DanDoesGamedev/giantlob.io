@@ -71,6 +71,16 @@ A mode is an object in `game.js` with `seed()`, `hud()`, `land()` and `shop`; th
 | **Campaign** | Coins, shop, landmarks, the sea. The only mode that is saved |
 | **Daily lob** | Three set objects with set upgrades (`data/daily.json`); weather and sky from the date. Best distance and a share line. Replay as often as you like |
 | **Hit the spot** | Two players, one device. One sets a spot with any throw, the other gets one throw to land on it with a different object, same weather. Two spots each; smallest total miss wins (`data/target.json`) |
+| **Versus** | Two giants, 5 throws each, best single throw wins (`data/versus.json`). Own coins and shop; each also gets half of what the other earns. Same weather for both throws of a round. Same device, or an online room with a five-letter code. Skin, hat and size are looks only (`data/giants.json`) |
+
+### Online rooms
+| Part | How |
+|---|---|
+| Link | `net.js`: browser to browser with PeerJS (`vendor/`, MIT), downloaded only when a room opens. PeerJS's free public server introduces the two browsers |
+| Messages | `hello`, `look`, `start {seed}`, `throw {n, angle, power, obj, levels, dist, coins}` |
+| Who decides | The thrower's browser sends its distance and the other shows that number, because browsers can differ in the last decimals |
+| Safety | Everything received goes through `cleanLook` / `cleanThrow`: known ids and sane numbers only |
+| Old pages | Raise `PROTOCOL` in `game.js` when messages or rules change |
 
 ### Edge cases
 - Object leaves the screen → camera follows; the ruler scrolls.

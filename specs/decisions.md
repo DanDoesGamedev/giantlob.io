@@ -42,3 +42,6 @@ Newest at the bottom. Never edit an old entry; add a new one that supersedes it.
 | 2026-12-22 | Daily lob: 3 throws, fixed upgrades, date = the player's local date, unlimited retries | Same throws for everyone on that date; retries keep it friendly since there is no online board (#6) |  |
 | 2026-12-22 | Modes share one throw loop through a small mode object (`seed`, `hud`, `land`, `shop`) | Four modes are coming; the campaign code stays the same for all |  |
 | 2026-12-22 | Hit the spot: one chase throw per spot, a different object from the setter's, same weather and sky, 2 spots each, smallest total miss wins | Reusing the same object and power would be copying; equal turns keep it fair (#7) |  |
+| 2026-12-22 | Versus: **hotseat or online room**, 5 throws each, best throw wins, giant size/hat/skin cosmetic only | Dan's calls (#11) |  |
+| 2026-12-22 | Catch-up = half of the coins **and** landmark bonuses the other giant earns; both start with 100 coins | Bonuses are most of the early income; the shop matters from throw one |  |
+| 2026-12-22 | PeerJS is stored in the repo and only loaded for online rooms | No third-party script for everyone else, and it still works if the CDN goes away |  |

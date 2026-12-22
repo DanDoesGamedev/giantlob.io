@@ -1,0 +1,22 @@
+{
+  "skin": [
+    { "id": "heather", "name": "Heather", "body": "#8d7fc6", "legs": "#5a4f8a", "arm": "#b3a6ee", "tunic": "#8a5a34" },
+    { "id": "moss", "name": "Moss", "body": "#7fa05a", "legs": "#4f6b38", "arm": "#a9cc7e", "tunic": "#7a3f5a" },
+    { "id": "clay", "name": "Clay", "body": "#c98563", "legs": "#8a5640", "arm": "#ecae8d", "tunic": "#35606e" },
+    { "id": "ice", "name": "Ice", "body": "#6fa8c4", "legs": "#456f86", "arm": "#a4d5ea", "tunic": "#b0503f" },
+    { "id": "granite", "name": "Granite", "body": "#8b909c", "legs": "#5b606c", "arm": "#b7bcc8", "tunic": "#a37b2c" }
+  ],
+  "hat": [
+    { "id": "none", "name": "None" },
+    { "id": "horns", "name": "Horns", "color": "#efe6cf" },
+    { "id": "crown", "name": "Crown", "color": "#fbbf24" },
+    { "id": "cone", "name": "Pointy hat", "color": "#7c3aed" },
+    { "id": "topper", "name": "Top hat", "color": "#1b2233" },
+    { "id": "flower", "name": "Flower", "color": "#f472b6" }
+  ],
+  "size": [
+    { "id": "medium", "name": "Big", "scale": 1 },
+    { "id": "large", "name": "Bigger", "scale": 1.12 },
+    { "id": "small", "name": "Small (for a giant)", "scale": 0.86 }
+  ]
+}
