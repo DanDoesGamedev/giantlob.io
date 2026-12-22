@@ -1,15 +1,16 @@
 // Giant Lob: view, input, progression. Flight maths lives in sim.js; content in data/*.json.
 import { simulate, meter, rollDay, modsFrom, placeSky, birdAt, waterFrom } from './sim.js';
-import { dateKey, dailyPlan, shareLine, targetTurns, missBy, winnerOf } from './modes.js';
+import { dateKey, dailyPlan, shareLine, targetTurns, missBy, winnerOf, versusTurns, catchUp, makeCode, cleanCode, cleanLook, cleanThrow } from './modes.js';
 import { createFx } from './fx.js';
 import { createAudio } from './audio.js';
+import { openRoom } from './net.js';
 
 const load = f => fetch(`data/${f}.json`).then(r => r.json());
-const [T, OBJECTS, UPGRADES, LANDMARKS, SKY, WEATHER, FX, AUDIO, STORY, DAILY, TARGET] = await Promise.all(['tunables', 'objects', 'upgrades', 'landmarks', 'sky', 'weather', 'fx', 'audio', 'story', 'daily', 'target'].map(load));
+const [T, OBJECTS, UPGRADES, LANDMARKS, SKY, WEATHER, FX, AUDIO, STORY, DAILY, TARGET, VERSUS, GIANTS] = await Promise.all(['tunables', 'objects', 'upgrades', 'landmarks', 'sky', 'weather', 'fx', 'audio', 'story', 'daily', 'target', 'versus', 'giants'].map(load));
 const OBJ = Object.fromEntries(OBJECTS.map(o => [o.id, o]));
 
 const canvas = document.getElementById('game');
-const ctx = canvas.getContext('2d');
+let ctx = canvas.getContext('2d'); // swapped briefly to draw portraits
 const $ = id => document.getElementById(id);
 const hud = $('hud'), bar = $('bar'), hint = $('hint');
 
@@ -38,7 +39,8 @@ const mods = () => modsFrom(UPGRADES, P.levels);
 // ---------- Modes: how a throw is set up and what happens when it lands ----------
 //   seed()   { seed, day } for weather and sky     hud()   chips shown top right
 //   land()   called once when everything has stopped (usually ends in a result card)
-//   shop     whether coins and the shop exist
+//   shop     whether coins and the shop exist      sent(t) called when a throw leaves the hand
+//   shopper() whose shop it is (default: P)         leave()  called on the way back to the title
 const solo = {
   shop: true,
   seed: () => ({ seed: P.day, day: P.day }),
@@ -65,7 +67,7 @@ function newDay() {
 }
 
 // ---------- State ----------
-let state = 'title';          // title | aim | charge | flight | result | shop
+let state = 'title';          // title | aim | charge | flight | result | shop | wait (online: the other giant's go)
 let angle = T.angle_default;
 let chargeStart = 0, power = 0;
 let press = null;             // {x, y} screen px where the drag began
@@ -117,9 +119,8 @@ addEventListener('keydown', e => {
     if (e.key === 'ArrowDown') angle = Math.max(T.angle_min, angle - 1);
   }
   if (e.code === 'Space' && !e.repeat) {
-    e.preventDefault();
-    if (state === 'aim') startCharge();
-    else if (state === 'flight') ffHeld = true;
+    if (state === 'aim') { e.preventDefault(); startCharge(); }
+    else if (state === 'flight') { e.preventDefault(); ffHeld = true; }
   }
 });
 addEventListener('keyup', e => {
@@ -132,6 +133,12 @@ function startCharge() { state = 'charge'; chargeStart = performance.now(); powe
 
 function release() {
   press = null;
+  throwNow();
+  mode.sent?.({ angle, power, obj: P.selected, levels: P.levels, dist: flight.dist, coins: P.coins });
+}
+
+// Throw what P is holding with the current angle and power. `dist` overrides the result (online: the thrower's browser decides).
+function throwNow(dist) {
   const obj = OBJ[P.selected];
   const sim = simulate({ angle, power, wind }, obj, T, mods(), OBJ, env);
   // Frames to play: the thrown object, plus anything it releases on the way.
@@ -139,7 +146,7 @@ function release() {
   // Everything that happens on the way, in playback order.
   const events = [{ obj, f: sim, from: 0 }, ...sim.pieces.map(p => ({ obj: p.obj, f: p, from: p.from }))]
     .flatMap(q => q.f.events.map(e => ({ ...e, i: e.i + q.from, obj: q.obj }))).sort((a, b) => a.i - b.i);
-  flight = { sim, obj, idx: 0, frames, events, next: 0, done: 0 };
+  flight = { sim, obj, idx: 0, frames, events, next: 0, done: 0, dist: dist ?? sim.distance };
   swing = { from: armAngle(), t: 0 };
   const a = (angle * Math.PI) / 180;
   audio.play('throw');
@@ -171,18 +178,21 @@ function applyReward(r) {
   persist();
 }
 
+// Who is shopping: online that can be the giant who is waiting.
+const shopper = () => mode.shopper?.() ?? P;
+
 function buyUpgrade(id) {
-  const u = UPGRADES.find(x => x.id === id), lv = P.levels[id] || 0, cost = u.costs[lv];
-  if (cost === undefined || P.coins < cost) return;
-  audio.play('buy'); P.coins -= cost; P.levels[id] = lv + 1;
-  if (u.stat === 'wind_bias') newDay();
+  const u = UPGRADES.find(x => x.id === id), B = shopper(), lv = B.levels[id] || 0, cost = u.costs[lv];
+  if (cost === undefined || B.coins < cost) return;
+  audio.play('buy'); B.coins -= cost; B.levels[id] = lv + 1;
+  if (u.stat === 'wind_bias' && B === P) newDay();
   persist(); renderShop();
 }
 
 function unlock(id) {
-  const o = OBJ[id];
-  if (P.unlocked.includes(id) || P.coins < o.cost) return;
-  audio.play('buy'); P.coins -= o.cost; P.unlocked.push(id); P.selected = id;
+  const o = OBJ[id], B = shopper();
+  if (B.unlocked.includes(id) || B.coins < o.cost) return;
+  audio.play('buy'); B.coins -= o.cost; B.unlocked.push(id); B.selected = id;
   persist(); renderShop();
 }
 
@@ -206,13 +216,15 @@ function ui() {
     bar.innerHTML = P.unlocked.map(id => `<button data-obj="${id}" class="${id === P.selected ? 'on' : ''}">${OBJ[id].name}</button>`).join('')
       + (mode.shop ? `<button class="shop" data-shop>Shop</button>` : '');
   }
-  hint.style.display = aiming || state === 'flight' ? 'block' : 'none';
-  hint.textContent = state === 'flight' ? 'Hold to fast-forward'
+  hint.style.display = aiming || state === 'flight' || state === 'wait' ? 'block' : 'none';
+  hint.textContent = state === 'wait' ? 'The other giant is lining up a throw…' : state === 'flight' ? 'Hold to fast-forward'
     : `${env.weather.hint ? `${env.weather.name}! ${env.weather.hint} ` : ''}${OBJ[P.selected].hint} Drag to aim · hold for power · let go`;
 
   $('title').classList.toggle('show', state === 'title');
   $('result').classList.toggle('show', state === 'result');
-  $('shop').classList.toggle('show', state === 'shop');
+  const dock = !!mode.docked?.();
+  $('shop').classList.toggle('show', state === 'shop' || dock);
+  $('shop').classList.toggle('dock', dock);
 }
 
 hud.addEventListener('click', e => { if (e.target.closest('#mute')) { setSetting('mute', !settings.mute); ui(); } });
@@ -224,6 +236,7 @@ bar.addEventListener('click', e => {
 $('play').addEventListener('click', () => startMode(solo, save));
 $('daily').addEventListener('click', () => startMode(daily));
 $('target').addEventListener('click', () => startMode(target));
+$('versus').addEventListener('click', () => startMode(versus));
 
 function startMode(m, player) {
   mode = m; lastArc = null; flight = null;
@@ -231,7 +244,7 @@ function startMode(m, player) {
   if (m.start?.() !== false) toAim(); // false: the mode shows its own card first
 }
 const matchSeed = () => Math.floor(Math.random() * 1e6);
-function toTitle() { mode = solo; P = save; flight = null; lastArc = null; press = null; state = 'title'; newDay(); resetCam(); ui(); }
+function toTitle() { mode.leave?.(); mode = solo; P = save; flight = null; lastArc = null; press = null; state = 'title'; newDay(); resetCam(); ui(); }
 
 // Fill the result card. `actions`: [label, handler, class?] per button.
 function showCard(html, actions) {
@@ -325,8 +338,160 @@ const target = {
   },
 };
 
-async function share(text, button) {
-  const url = 'https://dandoesgamedev.github.io/giantlob.io/';
+// ---------- Versus: two giants, each with their own coins and upgrades. One device, or online ----------
+const LOOKS_KEY = 'giantlob.looks';
+let looks = [{}, { skin: 'moss', hat: 'horns' }];
+try { looks = JSON.parse(localStorage.getItem(LOOKS_KEY) || 'null') || looks; } catch { /* storage blocked */ }
+looks = [0, 1].map(i => cleanLook(looks[i], GIANTS));
+const HOME = 'https://dandoesgamedev.github.io/giantlob.io/';
+const PROTOCOL = 1; // raise when messages or rules change, so old and new pages do not play each other
+const wide = matchMedia('(min-width: 800px)');
+
+const versus = {
+  shop: true, base: 0, i: 0, players: [], turns: [0],
+  net: null, me: -1, queue: [],   // online only: the room, which player this browser is, throws not shown yet
+  // --- Lobby ---
+  start() { this.stop(); this.menu(); return false; },
+  stop() { this.net?.close(); this.net = null; this.me = -1; this.queue = []; this.players = []; this.i = 0; this.turns = [0]; this.dockOpen = false; },
+  leave() { this.stop(); },
+  menu(error = '') {
+    this.stop(); P = save;
+    showCard(`<h2>Versus</h2>${error ? `<p class="error">${error}</p>` : ''}
+      <p>Two giants, <b>${VERSUS.throws} throws each</b>. Best single throw wins.</p>
+      <p>Each giant has their own coins and shop. You also get <b>half of what the other giant earns</b>.</p>`,
+    [['Same device', () => this.localLobby(), 'gold'], ['Create online room', () => this.host()], ['Join a room', () => this.join()]]);
+  },
+  // One picker: a portrait and a button per part. `on` false shows the portrait only.
+  picker(i, name, on = true) {
+    return `<div class="pick" data-pick="${i}"><b>${name}</b><canvas width="220" height="260"></canvas>${on ? Object.keys(GIANTS).map(part => `<button data-part="${part}"></button>`).join('') : ''}</div>`;
+  },
+  bindPickers(changed = () => {}) {
+    for (const el of $('resultCard').querySelectorAll('[data-pick]')) {
+      const i = +el.dataset.pick, paint = () => {
+        portrait(el.querySelector('canvas'), looks[i]);
+        el.querySelectorAll('button').forEach(b => { b.textContent = `${b.dataset.part[0].toUpperCase()}${b.dataset.part.slice(1)}: ${lookRow(looks[i], b.dataset.part).name}`; });
+      };
+      el.querySelectorAll('button').forEach(b => { b.onclick = () => {
+        const rows = GIANTS[b.dataset.part], at = rows.findIndex(r => r.id === looks[i][b.dataset.part]);
+        looks[i][b.dataset.part] = rows[(at + 1) % rows.length].id; audio.play('click'); paint(); changed();
+        if (!this.net) try { localStorage.setItem(LOOKS_KEY, JSON.stringify(looks)); } catch { /* storage blocked */ }
+      }; });
+      paint();
+    }
+  },
+  localLobby() {
+    showCard(`<h2>Pick your giants</h2><div class="picks">${this.picker(0, NAMES[0])}${this.picker(1, NAMES[1])}</div><p>Looks only: every giant throws the same.</p>`,
+      [['Start', () => this.begin(matchSeed()), 'gold'], ['Back', () => this.menu()]]);
+    this.bindPickers();
+  },
+  // --- Online ---
+  host() { this.open(makeCode(), true); },
+  join(code = '') {
+    showCard(`<h2>Join a room</h2><p>Type the five letters from the other giant.</p>
+      <input id="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE" aria-label="Room code" value="${cleanCode(code)}">`,
+    [['Join', () => { const c = cleanCode($('code').value); if (c.length === 5) this.open(c, false); else $('code').focus(); }, 'gold'], ['Back', () => this.menu()]]);
+    $('code').onkeydown = e => { if (e.key === 'Enter') $('resultCard').querySelector('[data-i="0"]').click(); };
+  },
+  open(code, host) {
+    this.stop(); this.code = code; this.me = host ? 0 : 1; this.ready = false; this.joined = false;
+    if (!host) looks = [looks[1], looks[0]]; // your own giant keeps the look you picked
+    const mine = f => (...a) => { if (this.net === room) f(...a); };
+    const room = openRoom(code, host, {
+      onReady: mine(() => { this.ready = true; this.onlineLobby(); }),
+      onJoin: mine(() => room.send({ t: 'hello', v: PROTOCOL, look: looks[this.me] })),
+      onMessage: mine(m => this.message(m)),
+      onClose: mine(() => this.gone()),
+      onError: mine(text => this.menu(text)),
+    });
+    this.net = room; this.onlineLobby();
+  },
+  onlineLobby() {
+    const host = this.me === 0, rival = 1 - this.me;
+    const wait = host ? (this.ready ? 'Waiting for the other giant…' : 'Making the room…') : this.joined ? 'Waiting for the host to start…' : 'Joining…';
+    showCard(`<h2>Online room</h2><p>Code <b class="code">${this.code}</b></p>
+      <div class="picks">${this.picker(this.me, 'You')}${this.joined ? this.picker(rival, 'Rival', false) : `<div class="pick"><b>Rival</b><p>${wait}</p></div>`}</div>
+      ${this.joined && !host ? `<p>${wait}</p>` : ''}`,
+    [...(host && this.joined ? [['Start', () => { const seed = matchSeed(); this.net.send({ t: 'start', seed }); this.begin(seed); }, 'gold']] : []),
+      ...(host && this.ready && !this.joined ? [['Copy invite link', b => share('Throw things further than me in Giant Lob!', b, `${HOME}?room=${this.code}`), 'gold']] : []), ['Leave', toTitle]]);
+    this.bindPickers(() => this.net.send({ t: 'look', look: looks[this.me] }));
+  },
+  message(m) {
+    const rival = 1 - this.me;
+    if (m.t === 'hello') {
+      if (m.v !== PROTOCOL) { this.menu('You two have different versions of the game. Refresh both pages.'); return; }
+      this.joined = true; looks[rival] = cleanLook(m.look, GIANTS); this.onlineLobby();
+    } else if (m.t === 'look' && this.joined && !this.players.length) { looks[rival] = cleanLook(m.look, GIANTS); this.onlineLobby(); }
+    else if (m.t === 'start' && this.me === 1 && Number.isInteger(m.seed) && (!this.players.length || this.over)) this.begin(m.seed);
+    else if (m.t === 'throw' && this.players.length) { const t = cleanThrow(m, OBJECTS, UPGRADES, T); if (t) { this.queue.push(t); this.pump(); } }
+  },
+  gone() {
+    if (this.players.length && !this.over) { this.stop(); flight = null; resetCam(); showCard('<h2>The other giant left</h2><p>The match is over.</p>', [['Versus menu', () => this.menu(), 'gold'], ['Title', toTitle]]); }
+    else if (this.over) { this.net = null; $('rematch')?.replaceChildren('The other giant left.'); $('resultCard').querySelector('[data-i="0"].gold')?.remove(); }
+    else this.menu('The other giant left.');
+  },
+  sent(t) { this.net?.send({ t: 'throw', n: this.i, ...t }); },
+  // Show the rival's next throw, once we are done looking at the last one.
+  pump() {
+    if (state !== 'wait') return;
+    const t = this.queue.shift(); if (!t) return;
+    if (t.n !== this.i) { this.pump(); return; } // not this turn: ignore
+    Object.assign(P, { selected: t.obj, levels: t.levels, coins: t.coins });
+    newDay(); angle = Math.round(t.angle); power = t.power;
+    if (!wide.matches) this.dockOpen = false;
+    throwNow(t.dist);
+  },
+  // --- Match ---
+  get who() { return this.turns[Math.min(this.i, this.turns.length - 1)]; },
+  get online() { return this.me >= 0; },
+  name(i) { return this.online ? (i === this.me ? 'You' : 'Rival') : NAMES[i]; },
+  // Both throws in a round share the same weather and sky.
+  seed() { return { seed: this.base + (this.i >> 1), day: Infinity }; },
+  shopper() { return this.online && this.players.length ? this.players[this.me] : P; },
+  docked() { return this.online && this.players.length > 0 && P !== this.players[this.me] && (state === 'wait' || state === 'flight') && this.dockOpen; },
+  begin(seed) {
+    this.base = seed; this.i = 0; this.over = false; this.queue = []; this.turns = versusTurns(VERSUS.throws);
+    this.players = [0, 1].map(i => ({ ...fresh(), coins: VERSUS.start_coins, look: { ...looks[i] } }));
+    this.turn();
+  },
+  turn() {
+    P = this.players[this.who]; flight = null; lastArc = null; resetCam(); newDay();
+    const n = (this.i >> 1) + 1;
+    if (this.online && this.who !== this.me) { state = 'wait'; this.dockOpen = true; renderShop(); this.pump(); return; }
+    if (this.online) { toAim(); return; }
+    showCard(`<h2>${this.name(this.who)}</h2><p>Throw <b>${n} of ${VERSUS.throws}</b> · Coins <b class="gold">${fmt(P.coins)}</b></p>${this.i === 0 ? '<p>Buy something first, or just throw.</p>' : ''}`,
+      [['Shop', openShop, 'gold'], ['Throw', toAim]]);
+  },
+  hud() {
+    if (!this.players.length) return '';
+    const n = Math.min(VERSUS.throws, (this.i >> 1) + 1), [a, b] = this.players;
+    return `<span class="chip gold"><b>${this.online && this.who === this.me ? 'Your go' : this.online ? "Rival's go" : this.name(this.who)}</b></span><span class="chip">Throw <b>${n}/${VERSUS.throws}</b></span>
+      <span class="chip gold">Coins <b>${fmt(this.shopper().coins)}</b></span><span class="chip">Best <b>${fmt(a.best)} · ${fmt(b.best)} m</b></span>${weatherChip()}`;
+  },
+  land() {
+    const me = this.who, other = 1 - me, r = reward(flight.dist), gift = catchUp(r.coins + r.bonus, VERSUS.catch_up);
+    applyReward(r); this.players[other].coins += gift;
+    audio.play(r.record ? 'record' : 'coin');
+    this.i++; this.dockOpen = false;
+    const best = this.players.map(p => p.best), n = ((this.i - 1) >> 1) + 1;
+    const html = `<h2>${this.name(me)}: throw ${n} of ${VERSUS.throws}</h2><div class="big">${r.dist.toFixed(1)} m</div>${throwLine()}
+      <p>Coins <span class="gold">+${fmt(r.coins + r.bonus)}</span>${r.passed.length ? ` (past ${r.passed.map(l => l.name.toLowerCase()).join(', ')})` : ''}</p>
+      <p>Catch-up: <b>${this.name(other)}</b> get${this.online && other === this.me ? '' : 's'} <span class="gold">+${fmt(gift)}</span></p>
+      <table class="score">${[0, 1].map(i => `<tr class="${best[i] >= best[1 - i] ? 'lead' : ''}"><td>${this.name(i)}</td><td>${fmt(best[i])} m</td></tr>`).join('')}</table>`;
+    if (this.i < this.turns.length) {
+      const label = !this.online ? `Pass to ${this.name(this.who)}` : this.who === this.me ? 'Your go' : 'Continue';
+      showCard(html, [[label, () => this.turn(), 'gold']]); return;
+    }
+    this.over = true;
+    const w = winnerOf(best, -1), text = w < 0 ? "It's a draw!" : this.online && w === this.me ? 'You win!' : `${this.name(w)} wins!`;
+    const again = () => { const seed = matchSeed(); this.net?.send({ t: 'start', seed }); this.begin(seed); };
+    showCard(`${html}<h2>${text}</h2>${this.me === 1 ? '<p id="rematch">The host can start a rematch.</p>' : '<p id="rematch"></p>'}`,
+      [...(this.me === 1 ? [] : [['Rematch', again, 'gold']]), ['Title', toTitle]]);
+  },
+};
+// An invite link opens the join card with the code filled in.
+const invited = cleanCode(new URLSearchParams(location.search).get('room'));
+
+async function share(text, button, url = HOME) {
   try {
     if (navigator.share && matchMedia('(pointer: coarse)').matches) { await navigator.share({ text: `${text}\n${url}` }); return; }
     await navigator.clipboard.writeText(`${text}\n${url}`); button.textContent = 'Copied!';
@@ -384,23 +549,24 @@ function openShop() { state = 'shop'; renderShop(); ui(); }
 
 let resetArmed = false;
 function renderShop() {
+  const B = shopper(), docked = !!mode.docked?.();
   const up = UPGRADES.map(u => {
-    const lv = P.levels[u.id] || 0, cost = u.costs[lv], max = cost === undefined;
+    const lv = B.levels[u.id] || 0, cost = u.costs[lv], max = cost === undefined;
     return `<div class="row"><div><b>${u.name}</b> <small>${u.desc} Level ${lv}/${u.costs.length}</small></div>
-      <button data-up="${u.id}" ${max || P.coins < cost ? 'disabled' : ''}>${max ? 'Max' : `Buy ${fmt(cost)}`}</button></div>`;
+      <button data-up="${u.id}" ${max || B.coins < cost ? 'disabled' : ''}>${max ? 'Max' : `Buy ${fmt(cost)}`}</button></div>`;
   }).join('');
   const obs = OBJECTS.filter(o => o.cost > 0).map(o => {
-    const own = P.unlocked.includes(o.id);
+    const own = B.unlocked.includes(o.id);
     return `<div class="row"><div><b>${o.name}</b> <small>${o.hint}</small></div>
-      <button data-unlock="${o.id}" ${own || P.coins < o.cost ? 'disabled' : ''}>${own ? 'Owned' : `Buy ${fmt(o.cost)}`}</button></div>`;
+      <button data-unlock="${o.id}" ${own || B.coins < o.cost ? 'disabled' : ''}>${own ? 'Owned' : `Buy ${fmt(o.cost)}`}</button></div>`;
   }).join('');
   $('shopCard').innerHTML = `
-    <h2>Shop</h2><p>Coins <b class="gold">${fmt(P.coins)}</b></p>
+    <h2>Shop</h2><p>Coins <b class="gold">${fmt(B.coins)}</b></p>
     <h3>Upgrades</h3>${up}<h3>Things to throw</h3>${obs}
-    <div class="actions"><button id="shopDone">Throw</button></div>
-    <div class="actions"><button class="reset" id="reset">${resetArmed ? 'Tap again to wipe everything' : 'Reset progress'}</button></div>`;
-  $('shopDone').onclick = toAim;
-  $('reset').onclick = () => {
+    ${docked ? '' : '<div class="actions"><button id="shopDone">Throw</button></div>'}
+    ${mode === solo ? `<div class="actions"><button class="reset" id="reset">${resetArmed ? 'Tap again to wipe everything' : 'Reset progress'}</button></div>` : ''}`;
+  if (!docked) $('shopDone').onclick = toAim;
+  if (mode === solo) $('reset').onclick = () => {
     if (!resetArmed) { resetArmed = true; renderShop(); return; }
     resetArmed = false; save = P = fresh(); newDay(); persist(); renderShop(); ui();
   };
@@ -550,8 +716,36 @@ function armAngle() {
 }
 const handAt = deg => { const a = (deg * Math.PI) / 180; return [ARM.shoulder[0] + Math.cos(a) * ARM.len, ARM.shoulder[1] + Math.sin(a) * ARM.len]; };
 
-function drawGiant(deg) {
-  const skin = '#8d7fc6', dark = '#5a4f8a', cloth = '#8a5a34', line = '#2c2550', arm = '#b3a6ee';
+// Looks: rows from data/giants.json. Size is only how it is drawn; the throw is the same for everyone.
+const LOOK0 = cleanLook(null, GIANTS);
+const lookRow = (look, part) => GIANTS[part].find(r => r.id === (look || LOOK0)[part]) || GIANTS[part][0];
+
+// Hats, keyed by the `hat` id. (x, y) is the middle of the head, 2 m across the radius.
+const HATS = {
+  none() {},
+  horns(x, y, c) { poly([[x - 1.9, y + 0.7], [x - 1.2, y + 1.7], [x - 2.7, y + 3.1]], c); poly([[x + 1.9, y + 0.7], [x + 1.2, y + 1.7], [x + 2.7, y + 3.1]], c); },
+  crown(x, y, c) { poly([[x - 1.6, y + 1.3], [x - 1.8, y + 3], [x - 0.9, y + 2.2], [x, y + 3.3], [x + 0.9, y + 2.2], [x + 1.8, y + 3], [x + 1.6, y + 1.3]], c); },
+  cone(x, y, c) { poly([[x - 2, y + 1.2], [x + 0.6, y + 5], [x + 2, y + 1.2]], c); rect(x - 2.4, y + 1, 4.8, 0.5, c); },
+  topper(x, y, c) { rect(x - 1.4, y + 1.3, 2.8, 2.8, c); rect(x - 2.4, y + 1.2, 4.8, 0.5, c); rect(x - 1.4, y + 1.8, 2.8, 0.5, '#b0503f'); },
+  flower(x, y, c) { rect(x - 0.1, y + 1.8, 0.2, 1.2, '#4f8a3a'); for (let i = 0; i < 5; i++) { const a = (i * Math.PI * 2) / 5; disc(x + Math.cos(a) * 0.6, y + 3.3 + Math.sin(a) * 0.6, 0.45, c); } disc(x, y + 3.3, 0.4, '#fbbf24'); },
+};
+
+// Draw in giant space: scaled about the feet by the giant's size.
+function asGiant(look, draw) {
+  const k = lookRow(look, 'size').scale, x = sx(-3.7), y = sy(0);
+  ctx.save(); ctx.translate(x, y); ctx.scale(k, k); ctx.translate(-x, -y); draw(); ctx.restore();
+}
+
+// A still picture of a giant in a small canvas (the lobby).
+function portrait(cv, look) {
+  const keep = [ctx, W, H, cam.x, cam.ppm]; ctx = cv.getContext('2d'); W = cv.width; H = cv.height;
+  ctx.clearRect(0, 0, W, H); cam.ppm = (H * T.view_ground_frac * 0.96) / 20; cam.x = -3.2 - W / 2 / cam.ppm;
+  asGiant(look, () => drawGiant(ARM.rest, look));
+  [ctx, W, H, cam.x, cam.ppm] = keep;
+}
+
+function drawGiant(deg, look = P.look) {
+  const { body: skin, legs: dark, tunic: cloth, arm } = lookRow(look, 'skin'), line = '#2c2550';
   const lean = state === 'charge' ? -0.5 * power : swing ? 0.5 : 0;
   rect(-6.2, 0, 2.1, 5, dark); rect(-3.4, 0, 2.1, 5, dark);              // legs
   rect(-6.5, 0, 2.8, 0.7, line); rect(-3.7, 0, 2.8, 0.7, line);          // boots
@@ -561,6 +755,7 @@ function drawGiant(deg) {
   disc(-3.7 + lean, 12.8, 2, skin);                                       // head
   disc(-2.7 + lean, 13.2, 0.5, '#fff'); disc(-2.5 + lean, 13.2, 0.24, line);
   rect(-3.6 + lean, 13.8, 1.7, 0.35, line);                               // brow
+  const hat = lookRow(look, 'hat'); HATS[hat.id](-3.7 + lean, 12.8, hat.color);
   rect(-3.1 + lean, 11.7, 1.3, state === 'charge' ? 0.6 : 0.3, line);     // mouth
   // Arm: lighter than the body, with a dark outline, so the throw reads at any size.
   const [hx, hy] = handAt(deg), s = [ARM.shoulder[0] + lean * 0.8, ARM.shoulder[1]];
@@ -771,9 +966,11 @@ function frame(t) {
   drawWorld(t);
   WEATHER_FX[env.weather.fx]?.(t);
   drawSky();
-  const arm = armAngle(), held = state === 'aim' || state === 'charge' || state === 'title';
-  drawGiant(arm);
-  if (held) { const o = OBJ[P.selected], [hx, hy] = handAt(arm); drawObject(o, hx + o.size * 0.25, hy - o.size * 0.2, 0); }
+  const arm = armAngle(), held = state === 'aim' || state === 'charge' || state === 'title' || state === 'wait';
+  asGiant(P.look, () => {
+    drawGiant(arm);
+    if (held) { const o = OBJ[P.selected], [hx, hy] = handAt(arm); drawObject(o, hx + o.size * 0.25, hy - o.size * 0.2, 0); }
+  });
   if (flight && (state === 'flight' || state === 'result')) {
     drawPiece(flight.obj, flight.sim, flight.idx);
     for (const p of flight.sim.pieces) drawPiece(p.obj, p, flight.idx);
@@ -788,6 +985,7 @@ function frame(t) {
 newDay();
 resize();
 ui();
+if (invited.length === 5) { startMode(versus); versus.join(invited); }
 requestAnimationFrame(frame);
 
 // Test hook (used by local screenshot checks; harmless in play).

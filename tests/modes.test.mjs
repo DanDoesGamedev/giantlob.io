@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rollDay, placeSky } from '../sim.js';
-import { dateKey, seedFrom, dailyPlan, shareLine, targetTurns, missBy, winnerOf } from '../modes.js';
+import { dateKey, seedFrom, dailyPlan, shareLine, targetTurns, missBy, winnerOf, versusTurns, catchUp, makeCode, cleanCode, cleanLook, cleanThrow } from '../modes.js';
 import { O, U, W, SKY } from './bot.mjs';
 import { readFileSync } from 'node:fs';
 const J = f => JSON.parse(readFileSync(new URL(`../data/${f}.json`, import.meta.url), 'utf8'));
@@ -30,4 +30,28 @@ test('hit the spot: both players set and chase equally, smallest miss wins', () 
   turns.forEach(([p, r], i) => { if (r === 'chase') assert.deepEqual(turns[i - 1], [1 - p, 'set'], 'you chase the other player'); });
   assert.equal(missBy(200, 187.4), 12.6); assert.equal(missBy(200, 212.6), 12.6);
   assert.equal(winnerOf([10, 20]), 0); assert.equal(winnerOf([10, 20], -1), 1); assert.equal(winnerOf([5, 5]), -1);
+});
+
+test('versus: alternating turns, equal throws, half the coins back', () => {
+  const V = J('versus'), turns = versusTurns(V.throws);
+  assert.equal(turns.length, V.throws * 2);
+  turns.forEach((p, i) => assert.equal(p, i % 2));
+  assert.equal(catchUp(97, V.catch_up), 48);
+});
+
+test('versus: room codes survive typing', () => {
+  for (let i = 0; i < 200; i++) assert.match(makeCode(), /^[A-Z]{5}$/);
+  assert.equal(cleanCode(' ab-cdE9f '), 'ABCDE');
+  assert.equal(cleanCode(null), '');
+});
+
+test('versus: messages from the other browser are checked before use', () => {
+  const G = J('giants'), T = J('tunables');
+  assert.deepEqual(cleanLook({ skin: 'moss', hat: '<img src=x>', extra: 1 }, G), { skin: 'moss', hat: 'none', size: 'medium' });
+  assert.deepEqual(Object.keys(cleanLook(null, G)), ['skin', 'hat', 'size']);
+  const ok = { n: 3, angle: 45, power: 0.8, dist: 200, coins: 50, obj: 'cow', levels: { arms: 2 } };
+  assert.equal(cleanThrow(ok, O, U, T).levels.arms, 2);
+  assert.equal(cleanThrow({ ...ok, angle: 999, power: 9, levels: { arms: 99, x: 5 } }, O, U, T).angle, T.angle_max);
+  assert.equal(cleanThrow({ ...ok, levels: { arms: 99 } }, O, U, T).levels.arms, U.find(u => u.id === 'arms').costs.length);
+  for (const bad of [{ obj: 'nuke' }, { dist: NaN }, { dist: '<b>' }, { power: null }, { n: 'x' }, { coins: undefined }]) assert.equal(cleanThrow({ ...ok, ...bad }, O, U, T), null, JSON.stringify(bad));
 });

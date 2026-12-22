@@ -57,6 +57,23 @@
     h3 { margin: 14px 0 2px; font-size: 14px; text-transform: uppercase; letter-spacing: .08em; opacity: .7; }
     .modes { display: grid; grid-template-columns: 1fr 1fr; }
     .modes small { display: block; opacity: .7; }
+    .picks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .pick { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px; border: 1px solid #ffffff1c; border-radius: 10px; text-align: center; }
+    .pick canvas { width: 110px; height: 130px; }
+    .pick button { width: 100%; min-height: 44px; border-radius: 8px; border: 1px solid var(--line); background: #0e3440; font-size: 14px; }
+    .code { font-size: 28px; letter-spacing: .2em; color: var(--gold); -webkit-user-select: text; user-select: text; }
+    #code { width: 100%; font: 700 28px system-ui; letter-spacing: .3em; text-align: center; text-transform: uppercase; padding: 8px; border-radius: 8px;
+            border: 1px solid var(--accent); background: #070b18; color: var(--gold); -webkit-user-select: text; user-select: text; }
+    .error { color: #f87171; }
+    .score { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    .score td { padding: 4px 0; border-top: 1px solid #ffffff14; }
+    .score td + td { text-align: right; }
+    .score .lead td { color: var(--gold); font-weight: 700; }
+    @media (max-width: 799px) { #shop:not(.dock), #result { padding-top: 64px; } } /* clear of the menu button */
+    /* The shop beside the game while the other giant throws: right on wide screens, bottom half on phones. */
+    #shop.dock { inset: 60px 10px 60px auto; width: 340px; padding: 0; background: none; align-items: flex-start; pointer-events: none; z-index: 5; }
+    #shop.dock .card { pointer-events: auto; }
+    @media (max-width: 799px) { #shop.dock { inset: 50% 0 0 0; width: auto; } #shop.dock .card { width: 100%; border-radius: 12px 12px 0 0; } }
     .share { padding: 8px 10px; border: 1px dashed var(--line); border-radius: 8px; -webkit-user-select: text; user-select: text; }
     .ddgd-quit { flex: 1; margin: 0; }
     .reset { background: none !important; border-color: #f87171 !important; color: #f87171; }
@@ -76,7 +93,8 @@
     <p><b>Drag</b> to aim. <b>Hold</b> for power (it goes up <i>and</i> down). <b>Let go</b> to throw.</p>
     <p>Coins buy bigger arms and better things to throw.</p>
     <div class="actions"><button id="play" class="gold">Play</button></div>
-    <div class="actions modes"><button id="daily">Daily lob</button><button id="target">Hit the spot <small>2 players</small></button></div>
+    <div class="actions modes"><button id="daily">Daily lob</button><button id="versus">Versus <small>2 players, online too</small></button>
+      <button id="target">Hit the spot <small>2 players</small></button></div>
     <div class="actions"><a class="ddgd-quit" href="/">Quit game</a></div>
   </div></div>
 
