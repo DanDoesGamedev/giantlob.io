@@ -1,9 +1,10 @@
 // Giant Lob: view, input, progression. Flight maths lives in sim.js; content in data/*.json.
 import { simulate, meter, rollDay, modsFrom, placeSky, birdAt, waterFrom } from './sim.js';
 import { createFx } from './fx.js';
+import { createAudio } from './audio.js';
 
 const load = f => fetch(`data/${f}.json`).then(r => r.json());
-const [T, OBJECTS, UPGRADES, LANDMARKS, SKY, WEATHER, FX] = await Promise.all(['tunables', 'objects', 'upgrades', 'landmarks', 'sky', 'weather', 'fx'].map(load));
+const [T, OBJECTS, UPGRADES, LANDMARKS, SKY, WEATHER, FX, AUDIO] = await Promise.all(['tunables', 'objects', 'upgrades', 'landmarks', 'sky', 'weather', 'fx', 'audio'].map(load));
 const OBJ = Object.fromEntries(OBJECTS.map(o => [o.id, o]));
 
 const canvas = document.getElementById('game');
@@ -17,6 +18,18 @@ const fresh = () => ({ coins: 0, best: 0, day: 1, levels: {}, unlocked: [OBJECTS
 let save = fresh();
 try { save = { ...save, ...JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') }; } catch { /* storage blocked */ }
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* storage blocked */ } };
+
+// ---------- Settings: kept apart from the save, so a progress reset leaves them alone ----------
+const SET_KEY = 'giantlob.settings';
+let settings = { mute: false, sound: 1, music: 1 };
+try { settings = { ...settings, ...JSON.parse(localStorage.getItem(SET_KEY) || '{}') }; } catch { /* storage blocked */ }
+const audio = createAudio(AUDIO, settings);
+function setSetting(key, value) {
+  settings[key] = value; audio.apply();
+  try { localStorage.setItem(SET_KEY, JSON.stringify(settings)); } catch { /* storage blocked */ }
+}
+// The first tap or key unlocks sound (needed on phones).
+for (const type of ['pointerdown', 'pointerup', 'keydown']) addEventListener(type, () => audio.unlock(), { capture: true });
 
 const mods = () => modsFrom(UPGRADES, save.levels);
 let wind, env;
@@ -106,6 +119,11 @@ function release() {
   flight = { sim, obj, idx: 0, frames, events, next: 0, reward: reward(sim.distance), done: 0 };
   swing = { from: armAngle(), t: 0 };
   const a = (angle * Math.PI) / 180;
+  audio.play('throw');
+  // Voices last from the throw until the first landing.
+  const flySound = (o, f, p) => (o.sounds?.fly ? audio.play(o.sounds.fly, { dur: (f.path.length * T.dt) / T.playback_speed, pitch: p }) : null);
+  flight.voices = [{ obj, stop: flySound(obj, sim, 1) }];
+  flight.flySound = flySound;
   puff('whoosh', 0, T.release_height, 1, { dir: { x: Math.cos(a), y: -Math.sin(a) } });
   lastArc = sim.path.filter((_, i) => i % 12 === 0);
   state = 'flight';
@@ -133,7 +151,7 @@ function applyReward(r) {
 function buyUpgrade(id) {
   const u = UPGRADES.find(x => x.id === id), lv = save.levels[id] || 0, cost = u.costs[lv];
   if (cost === undefined || save.coins < cost) return;
-  save.coins -= cost; save.levels[id] = lv + 1;
+  audio.play('buy'); save.coins -= cost; save.levels[id] = lv + 1;
   if (u.stat === 'wind_bias') newDay();
   persist(); renderShop();
 }
@@ -141,7 +159,7 @@ function buyUpgrade(id) {
 function unlock(id) {
   const o = OBJ[id];
   if (save.unlocked.includes(id) || save.coins < o.cost) return;
-  save.coins -= o.cost; save.unlocked.push(id); save.selected = id;
+  audio.play('buy'); save.coins -= o.cost; save.unlocked.push(id); save.selected = id;
   persist(); renderShop();
 }
 
@@ -150,6 +168,7 @@ const fmt = n => Math.round(n).toLocaleString('en-GB');
 const nextLandmark = () => LANDMARKS.find(l => !save.landmarks.includes(l.id));
 
 function ui() {
+  audio.music(state === 'flight' ? 'epic' : 'calm');
   const nl = nextLandmark();
   const arrow = wind > 0.05 ? '→' : wind < -0.05 ? '←' : '·';
   hud.innerHTML = `
@@ -157,7 +176,8 @@ function ui() {
     <span class="chip">Best <b>${fmt(save.best)} m</b></span>
     <span class="chip">Day <b>${save.day}</b></span>
     <span class="chip">${env.weather.name} <b>${arrow} ${Math.abs(wind).toFixed(1)}${env.gust ? ` ±${env.gust.amp}` : ''}</b></span>
-    ${nl ? `<span class="chip">Next <b>${nl.name} ${fmt(nl.at)} m</b></span>` : ''}`;
+    ${nl ? `<span class="chip">Next <b>${nl.name} ${fmt(nl.at)} m</b></span>` : ''}
+    <button class="chip" id="mute" aria-label="${settings.mute ? 'Sound off' : 'Sound on'}">${settings.mute ? '🔇' : '🔊'}</button>`;
 
   const aiming = state === 'aim' || state === 'charge';
   bar.style.display = state === 'aim' ? 'flex' : 'none';
@@ -174,9 +194,10 @@ function ui() {
   $('shop').classList.toggle('show', state === 'shop');
 }
 
+hud.addEventListener('click', e => { if (e.target.closest('#mute')) { setSetting('mute', !settings.mute); ui(); } });
 bar.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.obj) { save.selected = b.dataset.obj; persist(); ui(); }
+  if (b.dataset.obj) { save.selected = b.dataset.obj; audio.play('click'); persist(); ui(); }
   if ('shop' in b.dataset) openShop();
 });
 $('play').addEventListener('click', () => { state = 'aim'; ui(); });
@@ -189,6 +210,7 @@ const flightNotes = sim => {
 };
 
 function showResult(r) {
+  audio.play(r.record ? 'record' : 'coin');
   const lines = r.passed.map(l => `<p>Passed <b>${l.name}</b> <span class="gold">+${fmt(l.bonus)}</span></p>`).join('');
   $('resultCard').innerHTML = `
     <h2>${r.won ? 'You reached the sea!' : r.record ? 'New record!' : `Day ${save.day - 1}`}</h2>
@@ -456,8 +478,14 @@ const EVENT_FX = {
 };
 const HEAVY = new Set(['bounce', 'land', 'splat', 'explode', 'splash']);
 
+const EVENT_SOUND = { bounce: 'thud', land: 'thud', splat: 'splat', explode: 'explode', splash: 'splash', cloud: 'cloud', bird: 'bird', release: 'release' };
+
 function onFlightEvent(e) {
-  const k = Math.min(1.6, e.v / T.fx_full_speed);
+  const k = Math.min(1.6, e.v / T.fx_full_speed), ground = e.type === 'bounce' || e.type === 'land';
+  if (HEAVY.has(e.type)) { const v = flight.voices.find(v => v.obj === e.obj && v.stop); if (v) { v.stop(); v.stop = null; } }
+  if (ground && e.obj.sounds?.hit) audio.play(e.obj.sounds.hit, { vol: Math.min(1, 0.4 + k), pitch: 0.95 + Math.random() * 0.1 });
+  if (e.type === 'release') flight.sim.pieces.forEach((p, i) => flight.voices.push({ obj: p.obj, stop: flight.flySound(p.obj, p, 0.9 + i * 0.16) }));
+  audio.play(EVENT_SOUND[e.type], { vol: HEAVY.has(e.type) ? Math.min(1, 0.35 + k) : 1 });
   EVENT_FX[e.type]?.(e, k);
   if (HEAVY.has(e.type) && !calmMotion) shake = Math.max(shake, Math.min(1, k * (0.5 + e.obj.size / 8)) * T.shake_px);
 }
@@ -606,6 +634,16 @@ ui();
 requestAnimationFrame(frame);
 
 // Test hook (used by local screenshot checks; harmless in play).
-window.__giantlob = { get state() { return state; }, get lastEvent() { return flight?.events[flight.next - 1]?.type; }, get save() { return save; }, T };
+window.__giantlob = { get state() { return state; }, get lastEvent() { return flight?.events[flight.next - 1]?.type; }, get save() { return save; }, T, audio, settings };
 
-window.DDGDMenu?.setup({ playing: () => state !== 'title' });
+// Volume steps for the pause menu: each click moves to the next one.
+const nextStep = (v, steps) => steps[(steps.findIndex(s => Math.abs(s - v) < 0.01) + 1) % steps.length];
+const pct = v => (v ? `${Math.round(v * 100)}%` : 'off');
+window.DDGDMenu?.setup({
+  playing: () => state !== 'title',
+  settings: [
+    { label: () => `Mute all: ${settings.mute ? 'on' : 'off'}`, click: () => { setSetting('mute', !settings.mute); ui(); } },
+    { label: () => `Sound effects: ${pct(settings.sound)}`, click: () => setSetting('sound', nextStep(settings.sound, [1, 0.6, 0.3, 0])) },
+    { label: () => `Music: ${pct(settings.music)}`, click: () => setSetting('music', nextStep(settings.music, [1, 0.6, 0.3, 0])) },
+  ],
+});

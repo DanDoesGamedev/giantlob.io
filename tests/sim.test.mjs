@@ -218,3 +218,17 @@ test('particles: every flight event has presets, and the count stays capped', as
   for (let i = 0; i < 200; i++) fx.update(0.05);
   assert.equal(fx.count, 0, 'all particles die');
 });
+
+test('audio: every sound the game asks for exists and every row is playable', () => {
+  const A = J('audio'), src = readFileSync(new URL('../game.js', import.meta.url), 'utf8');
+  const asked = [...src.matchAll(/audio\.play\('(\w+)'/g)].map(m => m[1]);
+  const events = src.match(/EVENT_SOUND = \{([^}]*)\}/)[1].match(/'(\w+)'/g).map(s => s.slice(1, -1));
+  const fromRows = O.flatMap(o => Object.values(o.sounds || {}));
+  for (const s of [...asked, ...events, ...fromRows]) assert.ok(A.sfx[s], `sound ${s}`);
+  assert.equal(OBJS.person.sounds.fly, 'scream');
+  for (const [k, row] of Object.entries(A.sfx)) for (const l of row.layers) {
+    assert.ok(['tone', 'noise', 'voice'].includes(l.type), k);
+    assert.ok(l.dur > 0 && l.vol > 0 && l.f.length >= 2 && l.f.every(f => f > 0), k);
+  }
+  for (const [k, tr] of Object.entries(A.music)) for (const p of tr.parts) assert.equal(p.notes.length % 16, 0, `${k} has whole bars`);
+});
