@@ -1,8 +1,9 @@
 // Giant Lob: view, input, progression. Flight maths lives in sim.js; content in data/*.json.
 import { simulate, meter, rollDay, modsFrom, placeSky, birdAt, waterFrom } from './sim.js';
+import { createFx } from './fx.js';
 
 const load = f => fetch(`data/${f}.json`).then(r => r.json());
-const [T, OBJECTS, UPGRADES, LANDMARKS, SKY, WEATHER] = await Promise.all(['tunables', 'objects', 'upgrades', 'landmarks', 'sky', 'weather'].map(load));
+const [T, OBJECTS, UPGRADES, LANDMARKS, SKY, WEATHER, FX] = await Promise.all(['tunables', 'objects', 'upgrades', 'landmarks', 'sky', 'weather', 'fx'].map(load));
 const OBJ = Object.fromEntries(OBJECTS.map(o => [o.id, o]));
 
 const canvas = document.getElementById('game');
@@ -99,7 +100,13 @@ function release() {
   const sim = simulate({ angle, power, wind }, obj, T, mods(), OBJ, env);
   // Frames to play: the thrown object, plus anything it releases on the way.
   const frames = Math.max(sim.path.length, ...sim.pieces.map(p => p.from + p.path.length));
-  flight = { sim, obj, idx: 0, frames, reward: reward(sim.distance), done: 0 };
+  // Everything that happens on the way, in playback order.
+  const events = [{ obj, f: sim, from: 0 }, ...sim.pieces.map(p => ({ obj: p.obj, f: p, from: p.from }))]
+    .flatMap(q => q.f.events.map(e => ({ ...e, i: e.i + q.from, obj: q.obj }))).sort((a, b) => a.i - b.i);
+  flight = { sim, obj, idx: 0, frames, events, next: 0, reward: reward(sim.distance), done: 0 };
+  swing = { from: armAngle(), t: 0 };
+  const a = (angle * Math.PI) / 180;
+  puff('whoosh', 0, T.release_height, 1, { dir: { x: Math.cos(a), y: -Math.sin(a) } });
   lastArc = sim.path.filter((_, i) => i % 12 === 0);
   state = 'flight';
   ui();
@@ -233,7 +240,7 @@ $('shopCard').addEventListener('click', e => {
   if (b.dataset.unlock) unlock(b.dataset.unlock);
 });
 
-function resetCam() { cam.ppm = basePpm(); cam.x = homeCamX(); }
+function resetCam() { swing = null; fx.clear(); cam.ppm = basePpm(); cam.x = homeCamX(); }
 
 // ---------- Drawing helpers (world units: metres) ----------
 function poly(pts, fill) {
@@ -360,16 +367,34 @@ function drawPiece(obj, f, idx) {
   if (landed && REMAINS[f.end]) REMAINS[f.end](obj, p[0]); else drawObject(obj, ...p);
 }
 
-function drawGiant(armAngle) {
-  const c = '#7c6fb0', d = '#5a4f8a';
-  rect(-6, 0, 2, 5, d); rect(-3.5, 0, 2, 5, d);           // legs
-  rect(-6.5, 5, 5.5, 6, c);                               // body
-  ctx.beginPath(); ctx.arc(sx(-3.75), sy(12.8), 1.9 * cam.ppm, 0, Math.PI * 2); ctx.fillStyle = c; ctx.fill(); // head
-  ctx.fillStyle = '#fff'; ctx.fillRect(sx(-3), sy(13.3), 0.5 * cam.ppm, 0.5 * cam.ppm);
-  // arm: shoulder to hand
-  const sh = [-2, 10], a = (armAngle * Math.PI) / 180, hand = [sh[0] + Math.cos(a) * 3, sh[1] + Math.sin(a) * 3];
-  ctx.strokeStyle = c; ctx.lineCap = 'round'; ctx.lineWidth = 1.1 * cam.ppm;
-  ctx.beginPath(); ctx.moveTo(sx(sh[0]), sy(sh[1])); ctx.lineTo(sx(hand[0]), sy(hand[1])); ctx.stroke();
+// The arm: rests forward holding the object, winds back and over as power builds, then swings through on release.
+const ARM = { shoulder: [-2.6, 10], len: 3.6, rest: -12, back: 155, end: -55 };
+let swing = null; // {from, t}: the swing after letting go
+const ease = p => 1 - (1 - p) * (1 - p);
+function armAngle() {
+  if (state === 'charge') return ARM.rest + (ARM.back - ARM.rest) * ease(power);
+  if (swing) return swing.from + (ARM.end - swing.from) * ease(Math.min(1, swing.t / T.swing_s));
+  return ARM.rest;
+}
+const handAt = deg => { const a = (deg * Math.PI) / 180; return [ARM.shoulder[0] + Math.cos(a) * ARM.len, ARM.shoulder[1] + Math.sin(a) * ARM.len]; };
+
+function drawGiant(deg) {
+  const skin = '#8d7fc6', dark = '#5a4f8a', cloth = '#8a5a34', line = '#2c2550', arm = '#b3a6ee';
+  const lean = state === 'charge' ? -0.5 * power : swing ? 0.5 : 0;
+  rect(-6.2, 0, 2.1, 5, dark); rect(-3.4, 0, 2.1, 5, dark);              // legs
+  rect(-6.5, 0, 2.8, 0.7, line); rect(-3.7, 0, 2.8, 0.7, line);          // boots
+  poly([[-6.6, 4.6], [-0.9, 4.6], [-1 + lean, 11], [-6.4 + lean, 11]], skin);                 // body
+  poly([[-6.7, 4], [-0.8, 4], [-0.9 + lean * 0.5, 7.6], [-6.6 + lean * 0.5, 7.6]], cloth);    // tunic
+  rect(-6.7 + lean * 0.4, 6.9, 5.9, 0.7, line);                           // belt
+  disc(-3.7 + lean, 12.8, 2, skin);                                       // head
+  disc(-2.7 + lean, 13.2, 0.5, '#fff'); disc(-2.5 + lean, 13.2, 0.24, line);
+  rect(-3.6 + lean, 13.8, 1.7, 0.35, line);                               // brow
+  rect(-3.1 + lean, 11.7, 1.3, state === 'charge' ? 0.6 : 0.3, line);     // mouth
+  // Arm: lighter than the body, with a dark outline, so the throw reads at any size.
+  const [hx, hy] = handAt(deg), s = [ARM.shoulder[0] + lean * 0.8, ARM.shoulder[1]];
+  ctx.lineCap = 'round';
+  for (const [w, c] of [[1.9, line], [1.3, arm]]) { ctx.strokeStyle = c; ctx.lineWidth = w * cam.ppm; ctx.beginPath(); ctx.moveTo(sx(s[0]), sy(s[1])); ctx.lineTo(sx(hx), sy(hy)); ctx.stroke(); }
+  disc(hx, hy, 0.95, line); disc(hx, hy, 0.7, arm);
 }
 
 function rulerStep() {
@@ -409,6 +434,39 @@ function drawWorld(t) {
   const flag = (m, col, text) => { const x = sx(m); ctx.fillStyle = col; ctx.fillRect(x, gy - 34 * dpr, 2 * dpr, 34 * dpr); ctx.fillRect(x, gy - 34 * dpr, 14 * dpr, 9 * dpr); ctx.font = `600 ${11 * dpr}px system-ui`; ctx.textAlign = 'left'; ctx.fillText(text, x + 4 * dpr, gy - 38 * dpr); };
   if (save.best > 0) flag(save.best, '#fbbf24', `Best ${fmt(save.best)} m`);
   if (save.last && Math.abs(save.last - save.best) > 1) flag(save.last, '#22d3ee', `${fmt(save.last)} m`);
+}
+
+// ---------- Juice: particles and shake. View only, never touches the flight ----------
+const fx = createFx(FX, T);
+const calmMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let shake = 0; // screen shake left, in CSS px
+// fx.js works with y pointing down, so heights go in negated (see drawFx).
+const puff = (name, x, y, times = 1, o) => { for (let i = 0; i < times; i++) fx.emit(name, x, -y, o); };
+
+// What each flight event looks like, keyed by the event type from sim.js. `k` = how hard it hit (0-1+).
+const EVENT_FX = {
+  bounce(e, k) { puff('dirt', e.x, 0, Math.ceil(k * 3)); puff('grass', e.x, 0, Math.ceil(k * 3)); puff('puff', e.x, 0, Math.ceil(k * 2)); },
+  land(e, k) { EVENT_FX.bounce(e, k); },
+  splat(e, k) { puff('splat', e.x, 0.3, Math.ceil(k * 2)); puff('puff', e.x, 0); },
+  explode(e) { puff('fire', e.x, 0.8, 2); puff('smoke', e.x, 1); puff('blast', e.x, 0.8); puff('dirt', e.x, 0, 2); },
+  splash(e, k) { puff('splash', e.x, 0, Math.ceil(k * 3)); puff('ripple', e.x, 0); },
+  cloud(e) { puff('wisp', e.x, e.y); },
+  bird(e) { puff('feather', e.x, e.y); },
+  release(e) { puff('smoke', e.x, e.y); },
+};
+const HEAVY = new Set(['bounce', 'land', 'splat', 'explode', 'splash']);
+
+function onFlightEvent(e) {
+  const k = Math.min(1.6, e.v / T.fx_full_speed);
+  EVENT_FX[e.type]?.(e, k);
+  if (HEAVY.has(e.type) && !calmMotion) shake = Math.max(shake, Math.min(1, k * (0.5 + e.obj.size / 8)) * T.shake_px);
+}
+
+function drawFx() {
+  ctx.save();
+  ctx.setTransform(cam.ppm, 0, 0, cam.ppm, sx(0), groundY());
+  fx.draw(ctx);
+  ctx.restore();
 }
 
 // Weather in the air, keyed by the `fx` field of data/weather.json. Screen space, view only.
@@ -502,6 +560,10 @@ function frame(t) {
   if (state === 'flight') {
     const f = flight;
     f.idx = Math.min(f.frames - 1, f.idx + (dt * T.playback_speed * (ffHeld ? T.fast_forward : 1)) / T.dt);
+    while (f.next < f.events.length && f.events[f.next].i <= f.idx) onFlightEvent(f.events[f.next++]);
+    // Sliding kicks up dust.
+    const now = at(f.sim, f.idx);
+    if (now && now[1] === 0 && f.idx < f.sim.path.length - 1 && Math.random() < 0.6) puff('skid', now[0], 0);
     // Follow the piece that sets the distance once it is out.
     const lead = f.sim.pieces[f.sim.lead];
     const [x, y] = (lead && at(lead, f.idx)) || at(f.sim, f.idx);
@@ -517,19 +579,24 @@ function frame(t) {
     }
   }
 
+  if (swing) swing.t += dt;
+  fx.update(dt);
+  shake = Math.max(0, shake - dt * T.shake_px * 4);
+  ctx.save();
+  if (shake > 0.2) ctx.translate((Math.random() - 0.5) * 2 * shake * dpr, (Math.random() - 0.5) * 2 * shake * dpr);
   drawWorld(t);
   WEATHER_FX[env.weather.fx]?.(t);
   drawSky();
-  const arm = state === 'flight' ? -20 : state === 'charge' ? angle + 150 - power * 40 : angle;
+  const arm = armAngle(), held = state === 'aim' || state === 'charge' || state === 'title';
   drawGiant(arm);
-  if (state === 'aim' || state === 'charge' || state === 'title') {
-    drawObject(OBJ[save.selected], 0, T.release_height - OBJ[save.selected].size * 0.45, 0);
-    if (state !== 'title') { drawAim(); drawScout(); }
-  }
+  if (held) { const o = OBJ[save.selected], [hx, hy] = handAt(arm); drawObject(o, hx + o.size * 0.25, hy - o.size * 0.2, 0); }
   if (flight && (state === 'flight' || state === 'result')) {
     drawPiece(flight.obj, flight.sim, flight.idx);
     for (const p of flight.sim.pieces) drawPiece(p.obj, p, flight.idx);
   }
+  drawFx();
+  ctx.restore();
+  if (state === 'aim' || state === 'charge') { drawAim(); drawScout(); }
 
   requestAnimationFrame(frame);
 }
@@ -539,6 +606,6 @@ ui();
 requestAnimationFrame(frame);
 
 // Test hook (used by local screenshot checks; harmless in play).
-window.__giantlob = { get state() { return state; }, get save() { return save; }, T };
+window.__giantlob = { get state() { return state; }, get lastEvent() { return flight?.events[flight.next - 1]?.type; }, get save() { return save; }, T };
 
 window.DDGDMenu?.setup({ playing: () => state !== 'title' });

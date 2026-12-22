@@ -207,3 +207,14 @@ test('the sea is out of reach at the start but reachable when maxed with a tailw
   const max = modsFrom(U, Object.fromEntries(U.map(u => [u.id, u.costs.length])));
   assert.ok(best(max, W[0].wind_range[1]) >= sea, 'reachable when maxed');
 });
+
+test('particles: every flight event has presets, and the count stays capped', async () => {
+  const { createFx } = await import('../fx.js');
+  const FX = J('fx'), src = readFileSync(new URL('../game.js', import.meta.url), 'utf8');
+  for (const [, name] of src.matchAll(/puff\('(\w+)'/g)) assert.ok(FX[name], `preset ${name}`);
+  const fx = createFx(FX, T);
+  for (let i = 0; i < 100; i++) fx.emit('fire', 0, 0);
+  assert.ok(fx.count <= T.art_max_particles);
+  for (let i = 0; i < 200; i++) fx.update(0.05);
+  assert.equal(fx.count, 0, 'all particles die');
+});
