@@ -34,3 +34,5 @@ Newest at the bottom. Never edit an old entry; add a new one that supersedes it.
 | 2026-12-22 | Power meter 900 → 500 ms; *Steady hands* tops out at 1.8× (back to 900 ms) | Playtest: too slow, so Steady hands wasn't worth buying (#12) |  |
 | 2026-12-22 | Object prices re-ordered and compressed (tree 50 … house 1,600); every object re-tuned so price order = value order **at the upgrades you own when you can afford it** | Playtest: dearer objects felt worse. The bot confirmed 7 of 11 were | Prices and balance flag entries (2026-12-05) |
 | 2026-12-22 | Difficulty is tested by a **bot** at three skill levels (`tests/bot.mjs`, `npm run balance`) | Balance can be re-checked after any data change without a human playthrough |  |
+| 2026-12-22 | Particles reuse the template's `stack/art/.core/fx.js` (copied as `fx.js`) with presets in `data/fx.json`; the rest of the art modules aren't used | The game draws flat shapes, not images, so only the particle engine earns its place (#15) |  |
+| 2026-12-22 | Screen shake is off when the device asks for reduced motion | Accessibility |  |

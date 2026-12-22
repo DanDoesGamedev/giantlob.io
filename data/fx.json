@@ -1,0 +1,15 @@
+{
+  "dirt":    { "count": [4, 7],  "life": [0.35, 0.8], "speed": [3, 11], "size": [0.2, 0.55], "gravity": 22, "spread": 130, "dirMode": "up", "jitter": 1, "color": "#6b4a2b", "alpha": [1, 0.2] },
+  "grass":   { "count": [2, 4],  "life": [0.4, 0.9],  "speed": [4, 12], "size": [0.12, 0.3], "gravity": 16, "spread": 150, "dirMode": "up", "jitter": 1, "color": "#4f9a5c", "alpha": [1, 0.2] },
+  "puff":    { "count": [2, 4],  "life": [0.5, 1],    "speed": [1, 4],  "size": [0.6, 1.2], "grow": 2.5, "drag": 2, "spread": 160, "dirMode": "up", "jitter": 1.5, "color": "#b9a888", "alpha": [0.5, 0] },
+  "skid":    { "count": [1, 2],  "life": [0.25, 0.5], "speed": [1, 4],  "size": [0.2, 0.5], "grow": 1, "gravity": 6, "spread": 100, "dirMode": "up", "jitter": 0.6, "color": "#8a6f4a", "alpha": [0.7, 0] },
+  "splat":   { "count": [9, 14], "life": [0.5, 1.1],  "speed": [5, 15], "size": [0.25, 0.7], "gravity": 24, "spread": 150, "dirMode": "up", "jitter": 1, "color": "#f2efe6", "alpha": [1, 0.4] },
+  "fire":    { "count": [16, 22], "life": [0.35, 0.9], "speed": [4, 20], "size": [0.4, 1.1], "drag": 2.5, "spread": 200, "dirMode": "up", "jitter": 1, "color": "#fb923c", "alpha": [1, 0] },
+  "smoke":   { "count": [6, 9],  "life": [0.8, 1.6],  "speed": [2, 6],  "size": [0.8, 1.6], "grow": 2, "gravity": -3, "drag": 1.5, "spread": 180, "dirMode": "up", "jitter": 2, "color": "#4b5563", "alpha": [0.6, 0] },
+  "blast":   { "count": [1, 1],  "life": [0.4, 0.4],  "speed": [0, 0],  "size": [1, 1], "grow": 22, "shape": "ring", "color": "#fde68a", "alpha": [0.9, 0] },
+  "splash":  { "count": [16, 24], "life": [0.5, 1.2], "speed": [6, 19], "size": [0.2, 0.55], "gravity": 26, "spread": 80, "dirMode": "up", "jitter": 1.5, "shape": "drop", "color": "#bfe0ff", "alpha": [1, 0.3] },
+  "ripple":  { "count": [1, 1],  "life": [0.9, 0.9],  "speed": [0, 0],  "size": [0.5, 0.5], "grow": 9, "shape": "ring", "color": "#dbeafe", "alpha": [0.7, 0] },
+  "wisp":    { "count": [8, 12], "life": [0.4, 0.9],  "speed": [2, 7],  "size": [0.5, 1.2], "grow": 1.5, "drag": 2, "jitter": 3, "color": "#e6eeff", "alpha": [0.8, 0] },
+  "feather": { "count": [7, 11], "life": [0.6, 1.4],  "speed": [3, 9],  "size": [0.2, 0.4], "gravity": 3, "drag": 2, "jitter": 1, "shape": "drop", "color": "#ff9aa2", "alpha": [1, 0] },
+  "whoosh":  { "count": [6, 9],  "life": [0.15, 0.3], "speed": [18, 34], "size": [0.1, 0.1], "spread": 40, "dirMode": "toward", "jitter": 2, "shape": "streak", "color": "#ffffff", "alpha": [0.8, 0] }
+}
