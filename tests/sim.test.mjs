@@ -8,7 +8,7 @@ const T = J('tunables'), O = J('objects'), U = J('upgrades'), L = J('landmarks')
 const OBJS = Object.fromEntries(O.map(o => [o.id, o]));
 // Every test may throw an object that releases others, so the rows always come along.
 const simulate = (t, o, T, m = NO_MODS) => sim(t, o, T, m, OBJS);
-const SPRITES = ['rock', 'tree', 'cow', 'sheep', 'person', 'boat', 'house'];
+const SPRITES = ['rock', 'tree', 'cow', 'sheep', 'person', 'boat', 'house', 'haystack', 'wagon', 'knight', 'bell', 'tower'];
 const SHAPES = ['houses', 'mill', 'trees', 'castle', 'river', 'peaks', 'sea'];
 
 test('same inputs give the same flight', () => {
@@ -88,6 +88,15 @@ test('house releases its peasants at the top; the furthest piece is the distance
   assert.ok(f.lead >= 0, 'a peasant gets further than the house');
   assert.ok(Math.abs(f.distance - Math.max(f.x, ...f.pieces.map(p => p.x))) < 0.1);
 });
+
+test('steep_roll: a steep fall rolls further than the same object without it', () => {
+  for (const o of O.filter(o => o.steep_roll)) {
+    const roll = simulate({ angle: 65, power: 1, wind: 0 }, o, T).distance;
+    assert.ok(roll > simulate({ angle: 65, power: 1, wind: 0 }, { ...o, steep_roll: 0 }, T).distance * 1.1, o.id);
+  }
+});
+
+test('objects are listed by price', () => { O.forEach((o, i) => { if (i) assert.ok(o.cost > O[i - 1].cost, o.id); }); });
 
 test('throwing backwards scores 0', () => {
   const r = simulate({ angle: 80, power: 0, wind: -400 }, O[0], T);

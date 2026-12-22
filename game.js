@@ -224,6 +224,7 @@ function poly(pts, fill) {
   ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
 }
 const rect = (x, y, w, h, fill) => poly([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], fill);
+const disc = (x, y, r, fill) => { ctx.beginPath(); ctx.arc(sx(x), sy(y), r * cam.ppm, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill(); };
 function label(text, wx, wy, color = '#e6ecff', size = 13) {
   ctx.font = `600 ${size * dpr}px system-ui`; ctx.textAlign = 'center'; ctx.fillStyle = color;
   ctx.fillText(text, sx(wx), sy(wy));
@@ -266,6 +267,29 @@ const SPRITES = {
       ctx.beginPath(); ctx.arc(sx(x * s), sy(y * s), 0.2 * s * cam.ppm, 0, Math.PI * 2); ctx.fillStyle = c; ctx.fill();
     }
     rect(0.35 * s, -0.05 * s, 0.2 * s, 0.22 * s, '#222');
+  },
+  haystack(s, c) {
+    disc(0, 0, 0.45 * s, c); disc(0, 0, 0.28 * s, '#c49a35'); disc(0, 0, 0.12 * s, c);
+    rect(-0.45 * s, -0.05 * s, 0.9 * s, 0.05 * s, '#8a6a20');
+  },
+  wagon(s, c) {
+    rect(-0.45 * s, -0.12 * s, 0.9 * s, 0.26 * s, c); rect(-0.45 * s, 0.02 * s, 0.9 * s, 0.04 * s, '#6d4622'); rect(0.45 * s, -0.08 * s, 0.25 * s, 0.05 * s, '#6d4622');
+    for (const x of [-0.27, 0.27]) { disc(x * s, -0.25 * s, 0.2 * s, '#4a3018'); disc(x * s, -0.25 * s, 0.13 * s, '#c79a62'); disc(x * s, -0.25 * s, 0.04 * s, '#4a3018'); }
+  },
+  knight(s, c) {
+    rect(-0.17 * s, -0.5 * s, 0.13 * s, 0.35 * s, '#7d879c'); rect(0.04 * s, -0.5 * s, 0.13 * s, 0.35 * s, '#7d879c');
+    rect(-0.2 * s, -0.18 * s, 0.4 * s, 0.4 * s, c); rect(-0.42 * s, 0.05 * s, 0.84 * s, 0.1 * s, '#7d879c');
+    rect(-0.14 * s, 0.22 * s, 0.28 * s, 0.26 * s, c); rect(-0.02 * s, 0.31 * s, 0.16 * s, 0.05 * s, '#1b2233');
+    poly([[-0.05 * s, 0.48 * s], [-0.2 * s, 0.68 * s], [0.06 * s, 0.6 * s], [0.05 * s, 0.48 * s]], '#d64545');
+  },
+  bell(s, c) {
+    disc(0, -0.36 * s, 0.1 * s, '#8a6414'); poly([[-0.45 * s, -0.35 * s], [-0.3 * s, -0.15 * s], [-0.24 * s, 0.25 * s], [-0.1 * s, 0.4 * s], [0.1 * s, 0.4 * s], [0.24 * s, 0.25 * s], [0.3 * s, -0.15 * s], [0.45 * s, -0.35 * s]], c);
+    rect(-0.36 * s, -0.24 * s, 0.72 * s, 0.05 * s, '#8a6414'); rect(-0.06 * s, 0.4 * s, 0.12 * s, 0.1 * s, '#8a6414');
+  },
+  tower(s, c) {
+    rect(-0.2 * s, -0.5 * s, 0.4 * s, 0.8 * s, c); rect(-0.26 * s, 0.2 * s, 0.52 * s, 0.12 * s, '#7a7f90');
+    for (const x of [-0.26, -0.06, 0.14]) rect(x * s, 0.32 * s, 0.12 * s, 0.1 * s, '#7a7f90');
+    rect(-0.05 * s, -0.05 * s, 0.1 * s, 0.18 * s, '#1b2233'); rect(-0.08 * s, -0.5 * s, 0.16 * s, 0.22 * s, '#4a3018');
   },
   person(s, c) { rect(-0.12 * s, -0.5 * s, 0.24 * s, 0.6 * s, '#5d6bd8'); rect(-0.14 * s, 0.1 * s, 0.28 * s, 0.28 * s, c); rect(-0.35 * s, -0.05 * s, 0.7 * s, 0.1 * s, '#5d6bd8'); },
   boat(s, c) { poly([[-0.5 * s, 0], [0.5 * s, 0], [0.35 * s, -0.25 * s], [-0.35 * s, -0.25 * s]], c); rect(-0.03 * s, 0, 0.06 * s, 0.6 * s, '#5b3a22'); poly([[0.03 * s, 0.55 * s], [0.35 * s, 0.1 * s], [0.03 * s, 0.1 * s]], '#f5f0e0'); },
