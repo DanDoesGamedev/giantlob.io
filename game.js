@@ -394,3 +394,5 @@ requestAnimationFrame(frame);
 
 // Test hook (used by local screenshot checks; harmless in play).
 window.__giantlob = { get state() { return state; }, get save() { return save; }, T };
+
+window.DDGDMenu?.setup({ playing: () => state !== 'title' });
