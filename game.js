@@ -20,13 +20,15 @@ const SAVE_KEY = 'giantlob.v1';
 const fresh = () => ({ coins: 0, best: 0, day: 1, levels: {}, unlocked: [OBJECTS[0].id], landmarks: [], won: false, selected: OBJECTS[0].id, last: null });
 let save = fresh();
 try { save = { ...save, ...JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') }; } catch { /* storage blocked */ }
+save.unlocked = save.unlocked.filter(id => OBJ[id]); if (!save.unlocked.length) save.unlocked = [OBJECTS[0].id];
+if (!save.unlocked.includes(save.selected)) save.selected = save.unlocked[0];
 // The player whose turn it is. In the campaign that is the save itself; other modes use their own.
 let P = save;
 const persist = () => { if (P !== save) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* storage blocked */ } };
 
 // ---------- Settings: kept apart from the save, so a progress reset leaves them alone ----------
 const SET_KEY = 'giantlob.settings';
-let settings = { mute: false, sound: 1, music: 1, taught: 0 }; // taught: tutorial steps already seen
+let settings = { mute: false, sound: 1, music: 1, shake: true, taught: 0 }; // taught: tutorial steps already seen
 try { settings = { ...settings, ...JSON.parse(localStorage.getItem(SET_KEY) || '{}') }; } catch { /* storage blocked */ }
 const audio = createAudio(AUDIO, settings);
 function setSetting(key, value) {
@@ -35,6 +37,12 @@ function setSetting(key, value) {
 }
 // The first tap or key unlocks sound (needed on phones).
 for (const type of ['pointerdown', 'pointerup', 'keydown']) addEventListener(type, () => audio.unlock(), { capture: true });
+
+// Silent while the page is in the background.
+let wasPlaying = false;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { wasPlaying = audio.state.ctx === 'running'; audio.pause(); } else if (wasPlaying) audio.unlock();
+});
 
 const mods = () => modsFrom(UPGRADES, P.levels);
 // ---------- Modes: how a throw is set up and what happens when it lands ----------
@@ -222,6 +230,16 @@ $('coachSkip').addEventListener('click', () => { teach(TUTORIAL.length); coach()
 // Someone who has already played does not need it.
 if (save.day > 1 && !settings.taught) settings.taught = TUTORIAL.length;
 
+// How far the leading piece has got, live. Gold once it beats the best.
+let shownText = '';
+function flightText() { return `${fmt(flight.now || 0)} m · hold to fast-forward`; }
+function tickDistance(x) {
+  flight.now = Math.max(flight.now || 0, x);
+  const text = flightText(); if (text === shownText) return;
+  shownText = text; hint.textContent = text;
+  hint.classList.toggle('best', P.best > 0 && flight.now > P.best && mode !== siege && mode !== target);
+}
+
 function weatherChip() {
   const arrow = wind > 0.05 ? '→' : wind < -0.05 ? '←' : '·';
   return `<span class="chip">${env.weather.name} <b>${arrow} ${Math.abs(wind).toFixed(1)}${env.gust ? ` ±${env.gust.amp}` : ''}</b></span>`;
@@ -238,8 +256,9 @@ function ui() {
     bar.innerHTML = P.unlocked.map(id => `<button data-obj="${id}" class="${id === P.selected ? 'on' : ''}">${OBJ[id].name}</button>`).join('')
       + (mode.shop ? `<button class="shop" data-shop>Shop</button>` : '');
   }
+  hint.classList.toggle('far', state === 'flight'); if (state !== 'flight') hint.classList.remove('best');
   hint.style.display = aiming || state === 'flight' || state === 'wait' ? 'block' : 'none';
-  hint.textContent = state === 'wait' ? 'The other giant is lining up a throw…' : state === 'flight' ? 'Hold to fast-forward'
+  hint.textContent = state === 'wait' ? 'The other giant is lining up a throw…' : state === 'flight' ? flightText()
     : `${env.weather.hint ? `${env.weather.name}! ${env.weather.hint} ` : ''}${OBJ[P.selected].hint} Drag to aim · hold for power · let go`;
 
   coach();
@@ -269,7 +288,9 @@ function startMode(m, player) {
   if (m.start?.() !== false) toAim(); // false: the mode shows its own card first
 }
 const matchSeed = () => Math.floor(Math.random() * 1e6);
-function toTitle() { mode.leave?.(); mode = solo; P = save; flight = null; lastArc = null; press = null; state = 'title'; newDay(); resetCam(); ui(); }
+// Cut off anything still screaming.
+const hush = () => flight?.voices.forEach(v => { v.stop?.(); v.stop = null; });
+function toTitle() { hush(); mode.leave?.(); mode = solo; P = save; flight = null; lastArc = null; press = null; state = 'title'; newDay(); resetCam(); ui(); }
 
 // Fill the result card. `actions`: [label, handler, class?] per button.
 function showCard(html, actions) {
@@ -777,11 +798,12 @@ const SPRITES = {
   house(s, c) { rect(-0.4 * s, -0.45 * s, 0.8 * s, 0.55 * s, c); poly([[-0.5 * s, 0.1 * s], [0, 0.5 * s], [0.5 * s, 0.1 * s]], '#a0413c'); rect(-0.1 * s, -0.45 * s, 0.2 * s, 0.3 * s, '#5b3a22'); },
 };
 
-function drawObject(obj, x, y, rot) {
+// `k` enlarges it, so something high up on a small screen can still be seen.
+function drawObject(obj, x, y, rot, k = 1) {
   ctx.save();
   const lift = obj.size * 0.45;
   ctx.translate(sx(x), sy(y + lift));
-  ctx.rotate(-rot);
+  ctx.rotate(-rot); ctx.scale(k, k);
   // SPRITES draw with sx/sy around world (0,0); shift the camera so (0,0) lands here.
   const savedX = cam.x;
   cam.x = 0;
@@ -820,7 +842,7 @@ function drawPiece(obj, f, idx) {
   const p = at(f, idx);
   if (!p) return;
   const landed = Math.floor(idx) - (f.from || 0) >= f.path.length - 1;
-  if (landed && REMAINS[f.end]) REMAINS[f.end](obj, p[0]); else drawObject(obj, ...p);
+  if (landed && REMAINS[f.end]) REMAINS[f.end](obj, p[0]); else drawObject(obj, ...p, Math.max(1, (T.min_object_px * dpr) / (obj.size * cam.ppm)));
 }
 
 // The arm: rests forward holding the object, winds back and over as power builds, then swings through on release.
@@ -887,19 +909,41 @@ function rulerStep() {
   return 2500;
 }
 
+const hash = i => Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1; // 0-1, always the same for the same i
+const HILLS = [['#142a47', 0.12, 0.012, 0.95, 0.13], ['#16304a', 0.3, 0.02, 0.7, 0.08]];
+// Moon and stars. Clouded over in rain and gales.
+function drawNight(t, gy) {
+  if (env.weather.fx === 'rain' || env.weather.fx === 'streaks') return;
+  for (let i = 0; i < 70; i++) { const y = hash(i + 0.3) * gy * 0.75; ctx.globalAlpha = (0.25 + 0.5 * hash(i + 3.1)) * (1 - y / gy) * (0.8 + 0.2 * Math.sin(t / 700 + i)); ctx.fillStyle = '#ffffff'; const s = (i % 7 ? 1.2 : 2.2) * dpr; ctx.fillRect(hash(i + 7.7) * W, y, s, s); }
+  ctx.globalAlpha = 1;
+  const mx = W * 0.8, my = gy * 0.3, mr = Math.min(W, H) * 0.045;
+  const glow = ctx.createRadialGradient(mx, my, mr, mx, my, mr * 4); glow.addColorStop(0, '#dbe6ff33'); glow.addColorStop(1, '#dbe6ff00');
+  ctx.fillStyle = glow; ctx.fillRect(mx - mr * 4, my - mr * 4, mr * 8, mr * 8);
+  for (const [dx, dy, rr, col] of [[0, 0, 1, '#dfe7fb'], [-0.3, -0.2, 0.22, '#c3cde6'], [0.35, 0.15, 0.16, '#c3cde6'], [-0.1, 0.45, 0.13, '#c3cde6']]) { ctx.beginPath(); ctx.arc(mx + dx * mr, my + dy * mr, rr * mr, 0, 7); ctx.fillStyle = col; ctx.fill(); }
+}
+
 function drawWorld(t) {
   const gy = groundY();
   const g = ctx.createLinearGradient(0, 0, 0, gy);
   g.addColorStop(0, env.weather.sky_top); g.addColorStop(1, env.weather.sky_bottom);
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, gy);
 
-  // Far hills, parallax
-  ctx.fillStyle = '#16304a';
-  ctx.beginPath(); ctx.moveTo(0, gy);
-  for (let px = 0; px <= W; px += 8 * dpr) { const wx = cam.x * 0.3 + px / cam.ppm; ctx.lineTo(px, gy - (Math.sin(wx * 0.02) * 0.5 + 0.7) * H * 0.08); }
-  ctx.lineTo(W, gy); ctx.fill();
+  drawNight(t, gy);
+  // Two rows of hills; the far one moves less with the camera.
+  for (const [col, par, freq, lift, amp] of HILLS) {
+    ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, gy);
+    for (let px = 0; px <= W + 8 * dpr; px += 8 * dpr) { const wx = cam.x * par + px / cam.ppm; ctx.lineTo(px, gy - (Math.sin(wx * freq) * 0.35 + Math.sin(wx * freq * 2.7 + 1) * 0.15 + lift) * H * amp); }
+    ctx.lineTo(W, gy); ctx.fill();
+  }
 
-  ctx.fillStyle = T.ground; ctx.fillRect(0, gy, W, H - gy);
+  const soil = ctx.createLinearGradient(0, gy, 0, H); soil.addColorStop(0, T.ground); soil.addColorStop(1, T.ground_dark);
+  ctx.fillStyle = soil; ctx.fillRect(0, gy, W, H - gy);
+  // Grass tufts, fixed to the ground.
+  if (cam.ppm > 3) {
+    ctx.strokeStyle = '#4f9a5c'; ctx.lineWidth = Math.max(1, 0.12 * cam.ppm); ctx.beginPath();
+    for (let i = Math.floor(cam.x / 3); i < (cam.x + W / cam.ppm) / 3; i++) { const u = hash(i), gx = sx((i + u) * 3), h = (0.4 + u * 0.7) * cam.ppm; ctx.moveTo(gx, gy); ctx.lineTo(gx - h * 0.3, gy - h); ctx.moveTo(gx, gy); ctx.lineTo(gx + h * 0.35, gy - h * 0.8); }
+    ctx.stroke();
+  }
 
   // Landmarks in view
   const left = cam.x - 120, right = cam.x + W / cam.ppm + 120;
@@ -960,7 +1004,7 @@ function onFlightEvent(e) {
   if (e.type === 'release') flight.sim.pieces.forEach((p, i) => flight.voices.push({ obj: p.obj, stop: flight.flySound(p.obj, p, 0.9 + i * 0.16) }));
   audio.play(EVENT_SOUND[e.type], { vol: HEAVY.has(e.type) ? Math.min(1, 0.35 + k) : 1 });
   EVENT_FX[e.type]?.(e, k);
-  if (HEAVY.has(e.type) && !calmMotion) shake = Math.max(shake, Math.min(1, k * (0.5 + e.obj.size / 8)) * T.shake_px);
+  if (HEAVY.has(e.type) && settings.shake && !calmMotion) shake = Math.max(shake, Math.min(1, k * (0.5 + e.obj.size / 8)) * T.shake_px);
 }
 
 function drawFx() {
@@ -1069,6 +1113,7 @@ function frame(t) {
     // Follow the piece that sets the distance once it is out.
     const lead = f.sim.pieces[f.sim.lead];
     const [x, y] = (lead && at(lead, f.idx)) || at(f.sim, f.idx);
+    tickDistance(x);
     // Camera: follow, zoom out when high
     const ppmT = Math.min(basePpm(), (groundY() - 70 * dpr) / (y + T.view_top_margin_m));
     const k = 1 - Math.exp(-T.camera_smooth * dt);
@@ -1120,11 +1165,15 @@ const nextStep = (v, steps) => steps[(steps.findIndex(s => Math.abs(s - v) < 0.0
 const pct = v => (v ? `${Math.round(v * 100)}%` : 'off');
 window.DDGDMenu?.setup({
   playing: () => state !== 'title',
+  get pausable() { return !versus.online; }, // an online match carries on behind the menu
   toTitle,
+  onPause: () => audio.pause(),
+  onResume: () => audio.unlock(),
   settings: [
     { label: () => 'Show the tutorial', close: true, click: () => { teach(0); toTitle(); startMode(solo, save); } },
     { label: () => `Mute all: ${settings.mute ? 'on' : 'off'}`, click: () => { setSetting('mute', !settings.mute); ui(); } },
     { label: () => `Sound effects: ${pct(settings.sound)}`, click: () => setSetting('sound', nextStep(settings.sound, [1, 0.6, 0.3, 0])) },
     { label: () => `Music: ${pct(settings.music)}`, click: () => setSetting('music', nextStep(settings.music, [1, 0.6, 0.3, 0])) },
+    { label: () => `Screen shake: ${settings.shake ? 'on' : 'off'}`, click: () => setSetting('shake', !settings.shake) },
   ],
 });

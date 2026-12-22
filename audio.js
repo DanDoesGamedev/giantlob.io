@@ -123,6 +123,7 @@ export function createAudio(DATA, settings) {
 
   return {
     unlock, apply, play,
+    pause() { if (ctx?.state === 'running') ctx.suspend(); },
     // Change track; the old one fades out while the new one fades in.
     music(name) { if (name === playing) return; playing = name; if (ctx) startTrack(name); },
     get state() { return { ctx: ctx?.state, playing, tracks: Object.keys(tracks) }; },
