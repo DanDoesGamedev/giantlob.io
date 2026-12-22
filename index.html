@@ -61,6 +61,11 @@
     .levels button { min-height: 56px; border-radius: 8px; border: 1px solid var(--accent); background: #0e3440; }
     .levels button:disabled { opacity: .4; cursor: default; }
     .levels small { display: block; color: var(--gold); }
+    #coach { position: fixed; left: 50%; top: 25%; transform: translateX(-50%); display: none; align-items: center; gap: 10px; width: max-content; max-width: min(460px, 94vw);
+             padding: 10px 10px 10px 16px; border-radius: 12px; background: var(--gold); color: #1b1503; font-weight: 600; line-height: 1.35; box-shadow: 0 6px 24px #000a; z-index: 11; pointer-events: none; }
+    #coach.show { display: flex; }
+    #coach.low { top: auto; bottom: calc(24px + env(safe-area-inset-bottom)); }
+    #coach button { pointer-events: auto; min-height: 44px; min-width: 56px; border: 1px solid #1b150366; border-radius: 8px; background: none; }
     .picks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .pick { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px; border: 1px solid #ffffff1c; border-radius: 10px; text-align: center; }
     .pick canvas { width: 110px; height: 130px; }
@@ -89,13 +94,12 @@
   <div id="hud"></div>
   <div id="hint"></div>
   <div id="bar"></div>
+  <div id="coach" role="status"><span id="coachText"></span><button id="coachSkip">Skip</button></div>
 
   <div class="panel" id="title"><div class="card">
     <h2>Giant Lob</h2>
     <div id="intro"></div>
     <p>Prove them wrong: throw things until something lands in <b>the sea</b>.</p>
-    <p><b>Drag</b> to aim. <b>Hold</b> for power (it goes up <i>and</i> down). <b>Let go</b> to throw.</p>
-    <p>Coins buy bigger arms and better things to throw.</p>
     <div class="actions"><button id="play" class="gold">Play</button></div>
     <div class="actions modes"><button id="daily">Daily lob <small>new every day</small></button><button id="versus">Versus <small>2 players, online too</small></button>
       <button id="siege">Siege <small>knock it down</small></button>

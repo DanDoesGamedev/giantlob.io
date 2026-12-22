@@ -55,3 +55,9 @@ test('versus: messages from the other browser are checked before use', () => {
   assert.equal(cleanThrow({ ...ok, levels: { arms: 99 } }, O, U, T).levels.arms, U.find(u => u.id === 'arms').costs.length);
   for (const bad of [{ obj: 'nuke' }, { dist: NaN }, { dist: '<b>' }, { power: null }, { n: 'x' }, { coins: undefined }]) assert.equal(cleanThrow({ ...ok, ...bad }, O, U, T), null, JSON.stringify(bad));
 });
+
+test('tutorial: every step waits for a state the game really has, and fits on a phone', () => {
+  const states = readFileSync(new URL('../game.js', import.meta.url), 'utf8').match(/let state = 'title';\s*\/\/ (.*)/)[1];
+  const steps = J('tutorial');
+  steps.forEach((s, i) => { assert.ok(states.includes(s.when), s.when); assert.ok(s.text.length <= 110, s.text); if (i) assert.notEqual(s.when, steps[i - 1].when); });
+});

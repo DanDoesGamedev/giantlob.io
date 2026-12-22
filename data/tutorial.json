@@ -1,0 +1,7 @@
+[
+  { "when": "aim", "text": "Press and hold anywhere to wind up." },
+  { "when": "charge", "text": "Still holding? Drag to aim. Let go when the bar beside you is nearly full." },
+  { "when": "flight", "text": "Away it goes! Hold again to speed things up." },
+  { "when": "result", "text": "Every metre pays. Open the shop and buy bigger arms or something new to throw." },
+  { "when": "aim", "text": "The strip at the top shows the sky ahead: clouds carry things along, birds knock them down." }
+]

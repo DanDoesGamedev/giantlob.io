@@ -7,7 +7,7 @@ import { openRoom } from './net.js';
 import { parseMap, goalsLeft, strike } from './siege.js';
 
 const load = f => fetch(`data/${f}.json`).then(r => r.json());
-const [T, OBJECTS, UPGRADES, LANDMARKS, SKY, WEATHER, FX, AUDIO, STORY, DAILY, TARGET, VERSUS, GIANTS, SIEGE] = await Promise.all(['tunables', 'objects', 'upgrades', 'landmarks', 'sky', 'weather', 'fx', 'audio', 'story', 'daily', 'target', 'versus', 'giants', 'levels'].map(load));
+const [T, OBJECTS, UPGRADES, LANDMARKS, SKY, WEATHER, FX, AUDIO, STORY, DAILY, TARGET, VERSUS, GIANTS, SIEGE, TUTORIAL] = await Promise.all(['tunables', 'objects', 'upgrades', 'landmarks', 'sky', 'weather', 'fx', 'audio', 'story', 'daily', 'target', 'versus', 'giants', 'levels', 'tutorial'].map(load));
 const OBJ = Object.fromEntries(OBJECTS.map(o => [o.id, o]));
 
 const canvas = document.getElementById('game');
@@ -26,7 +26,7 @@ const persist = () => { if (P !== save) return; try { localStorage.setItem(SAVE_
 
 // ---------- Settings: kept apart from the save, so a progress reset leaves them alone ----------
 const SET_KEY = 'giantlob.settings';
-let settings = { mute: false, sound: 1, music: 1 };
+let settings = { mute: false, sound: 1, music: 1, taught: 0 }; // taught: tutorial steps already seen
 try { settings = { ...settings, ...JSON.parse(localStorage.getItem(SET_KEY) || '{}') }; } catch { /* storage blocked */ }
 const audio = createAudio(AUDIO, settings);
 function setSetting(key, value) {
@@ -205,6 +205,23 @@ function unlock(id) {
 const fmt = n => Math.round(n).toLocaleString('en-GB');
 const nextLandmark = () => LANDMARKS.find(l => !P.landmarks.includes(l.id));
 
+// ---------- Tutorial: tips over the first campaign throws. Steps are data/tutorial.json, shown in order ----------
+let tipOn = false; // the current step is on screen
+function coach() {
+  const step = TUTORIAL[settings.taught];
+  if (tipOn && (!step || state !== step.when)) { // it was on screen and the game moved on: done
+    tipOn = false; setSetting('taught', settings.taught + 1); return coach();
+  }
+  tipOn = !!step && mode === solo && state === step.when;
+  $('coach').classList.toggle('show', tipOn);
+  $('coach').classList.toggle('low', state === 'result');
+  if (tipOn) $('coachText').textContent = step.text;
+}
+function teach(from) { setSetting('taught', from); tipOn = false; }
+$('coachSkip').addEventListener('click', () => { teach(TUTORIAL.length); coach(); ui(); });
+// Someone who has already played does not need it.
+if (save.day > 1 && !settings.taught) settings.taught = TUTORIAL.length;
+
 function weatherChip() {
   const arrow = wind > 0.05 ? '→' : wind < -0.05 ? '←' : '·';
   return `<span class="chip">${env.weather.name} <b>${arrow} ${Math.abs(wind).toFixed(1)}${env.gust ? ` ±${env.gust.amp}` : ''}</b></span>`;
@@ -225,6 +242,8 @@ function ui() {
   hint.textContent = state === 'wait' ? 'The other giant is lining up a throw…' : state === 'flight' ? 'Hold to fast-forward'
     : `${env.weather.hint ? `${env.weather.name}! ${env.weather.hint} ` : ''}${OBJ[P.selected].hint} Drag to aim · hold for power · let go`;
 
+  coach();
+  if (tipOn && aiming) hint.style.display = 'none';
   $('title').classList.toggle('show', state === 'title');
   $('result').classList.toggle('show', state === 'result');
   const dock = !!mode.docked?.();
@@ -1103,6 +1122,7 @@ window.DDGDMenu?.setup({
   playing: () => state !== 'title',
   toTitle,
   settings: [
+    { label: () => 'Show the tutorial', close: true, click: () => { teach(0); toTitle(); startMode(solo, save); } },
     { label: () => `Mute all: ${settings.mute ? 'on' : 'off'}`, click: () => { setSetting('mute', !settings.mute); ui(); } },
     { label: () => `Sound effects: ${pct(settings.sound)}`, click: () => setSetting('sound', nextStep(settings.sound, [1, 0.6, 0.3, 0])) },
     { label: () => `Music: ${pct(settings.music)}`, click: () => setSetting('music', nextStep(settings.music, [1, 0.6, 0.3, 0])) },
