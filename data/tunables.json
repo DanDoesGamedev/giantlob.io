@@ -30,5 +30,8 @@
   "camera_smooth": 9,
   "impact_keep_steep": 0.3,
   "view_home_left_m": 13,
-  "view_home_frac": 0.34
+  "view_home_frac": 0.34,
+  "scout_height_px": 58,
+  "scout_min_m": 420,
+  "scout_top_m": 120
 }

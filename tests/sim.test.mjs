@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { simulate as sim, meter, rollWind, modsFrom, NO_MODS } from '../sim.js';
+import { simulate as sim, meter, rollWind, modsFrom, placeSky, birdAt, waterFrom, NO_MODS } from '../sim.js';
 
 const J = f => JSON.parse(readFileSync(new URL(`../data/${f}.json`, import.meta.url), 'utf8'));
-const T = J('tunables'), O = J('objects'), U = J('upgrades'), L = J('landmarks');
+const T = J('tunables'), O = J('objects'), U = J('upgrades'), L = J('landmarks'), SKY = J('sky');
 const OBJS = Object.fromEntries(O.map(o => [o.id, o]));
 // Every test may throw an object that releases others, so the rows always come along.
-const simulate = (t, o, T, m = NO_MODS) => sim(t, o, T, m, OBJS);
+const simulate = (t, o, T, m = NO_MODS, env = {}) => sim(t, o, T, m, OBJS, env);
 const SPRITES = ['rock', 'tree', 'cow', 'sheep', 'person', 'boat', 'house', 'haystack', 'wagon', 'knight', 'bell', 'tower'];
 const SHAPES = ['houses', 'mill', 'trees', 'castle', 'river', 'peaks', 'sea'];
 
@@ -98,6 +98,57 @@ test('steep_roll: a steep fall rolls further than the same object without it', (
 
 test('objects are listed by price', () => { O.forEach((o, i) => { if (i) assert.ok(o.cost > O[i - 1].cost, o.id); }); });
 
+const cloudAt = (x, y) => ({ clouds: [{ x, y, w: 24, h: 10, row: SKY.find(r => r.kind === 'cloud') }] });
+const birdRow = SKY.find(r => r.kind === 'bird');
+
+test('river: no bounces after it, and sliding in stops too', () => {
+  const water = waterFrom(L), [from, to] = water[0];
+  for (const o of O) for (const power of [0.3, 0.6, 1]) for (const angle of [5, 25, 45, 70]) {
+    // Put a river right where the object first lands.
+    const dry = simulate({ angle, power, wind: 0 }, o, T), at = dry.landX;
+    const f = simulate({ angle, power, wind: 0 }, o, T, NO_MODS, { water: [[at - 1, at + to - from]] });
+    assert.equal(f.end, 'splash', o.id); assert.equal(f.bounces, 0); assert.equal(f.slide, 0);
+  }
+  const wagon = OBJS.wagon, dry = simulate({ angle: 4, power: 1, wind: 0 }, wagon, T);
+  const f = simulate({ angle: 4, power: 1, wind: 0 }, wagon, T, NO_MODS, { water: [[dry.landX + 30, dry.landX + 60]] });
+  assert.equal(f.end, 'splash'); assert.ok(f.x < dry.x);
+});
+
+test('a cloud lengthens a flight, a bird shortens it', () => {
+  for (const o of O) {
+    const t = { angle: 45, power: 1, wind: 0 }, clear = simulate(t, o, T);
+    const i = Math.floor(clear.path.length * 0.3), [x, y] = clear.path[i];
+    if (y < 8) continue;
+    const c = simulate(t, o, T, NO_MODS, cloudAt(x, y));
+    assert.ok(c.events.some(e => e.type === 'cloud'), o.id);
+    assert.ok(c.landX > clear.landX, `${o.id} glides further`);
+    const b = simulate(t, o, T, NO_MODS, { birds: [{ x: x + 5 * i * T.dt, y, speed: 5, phase: -i * T.dt * 2, row: birdRow }] });
+    assert.ok(b.events.some(e => e.type === 'bird'), `${o.id} meets the bird`);
+    assert.ok(b.landX < clear.landX, `${o.id} knocked down`);
+  }
+});
+
+test('same day, same sky; everything inside its height band', () => {
+  for (let d = 1; d < 40; d++) {
+    const s = placeSky(d, SKY);
+    assert.deepEqual(s, placeSky(d, SKY));
+    assert.ok(s.clouds.length > 5 && s.birds.length > 5);
+    for (const c of s.clouds) assert.ok(c.y >= c.row.y[0] && c.y <= c.row.y[1]);
+    for (const b of s.birds) assert.ok(birdAt(b, 3)[1] > 0);
+  }
+  assert.notDeepEqual(placeSky(1, SKY), placeSky(2, SKY));
+});
+
+test("the boat's best throw uses a cloud on most days", () => {
+  let days = 0;
+  for (let d = 1; d <= 20; d++) {
+    const env = placeSky(d, SKY); let b = null;
+    for (let angle = 4; angle <= 80; angle += 2) { const f = simulate({ angle, power: 1, wind: 0 }, OBJS.boat, T, NO_MODS, env); if (!b || f.distance > b.distance) b = f; }
+    if (b.events.some(e => e.type === 'cloud')) days++;
+  }
+  assert.ok(days >= 14, `${days}/20 days`);
+});
+
 test('throwing backwards scores 0', () => {
   const r = simulate({ angle: 80, power: 0, wind: -400 }, O[0], T);
   assert.equal(r.distance, 0);
@@ -137,7 +188,7 @@ test('landmarks: sorted, drawable, one goal', () => {
 
 test('the sea is out of reach at the start but reachable when maxed with a tailwind', () => {
   const sea = L.find(l => l.goal).at;
-  const best = (m, wind, objs = O) => Math.max(...objs.flatMap(o => Array.from({ length: 86 }, (_, a) => simulate({ angle: a, power: 1, wind }, o, T, m).distance)));
+  const best = (m, wind, objs = O) => Math.max(...objs.flatMap(o => Array.from({ length: 86 }, (_, a) => simulate({ angle: a, power: 1, wind }, o, T, m, { water: waterFrom(L) }).distance)));
   assert.ok(best(NO_MODS, 0, [O[0]]) < sea / 4, 'not reachable on day 1');
   const max = modsFrom(U, Object.fromEntries(U.map(u => [u.id, u.costs.length])));
   assert.ok(best(max, T.wind_max) >= sea, 'reachable when maxed');

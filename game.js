@@ -1,8 +1,8 @@
 // Giant Lob: view, input, progression. Flight maths lives in sim.js; content in data/*.json.
-import { simulate, meter, rollWind, modsFrom } from './sim.js';
+import { simulate, meter, rollWind, modsFrom, placeSky, birdAt, waterFrom } from './sim.js';
 
 const load = f => fetch(`data/${f}.json`).then(r => r.json());
-const [T, OBJECTS, UPGRADES, LANDMARKS] = await Promise.all(['tunables', 'objects', 'upgrades', 'landmarks'].map(load));
+const [T, OBJECTS, UPGRADES, LANDMARKS, SKY] = await Promise.all(['tunables', 'objects', 'upgrades', 'landmarks', 'sky'].map(load));
 const OBJ = Object.fromEntries(OBJECTS.map(o => [o.id, o]));
 
 const canvas = document.getElementById('game');
@@ -18,7 +18,13 @@ try { save = { ...save, ...JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') };
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* storage blocked */ } };
 
 const mods = () => modsFrom(UPGRADES, save.levels);
-let wind = rollWind(save.day, T, mods());
+let wind, env;
+// Everything the day seed decides: the wind and what is in the sky.
+function newDay() {
+  wind = rollWind(save.day, T, mods());
+  env = { ...placeSky(save.day, SKY), water: waterFrom(LANDMARKS) };
+}
+newDay();
 
 // ---------- State ----------
 let state = 'title';          // title | aim | charge | flight | result | shop
@@ -89,10 +95,11 @@ function startCharge() { state = 'charge'; chargeStart = performance.now(); powe
 function release() {
   press = null;
   const obj = OBJ[save.selected];
-  const sim = simulate({ angle, power, wind }, obj, T, mods(), OBJ);
+  const sim = simulate({ angle, power, wind }, obj, T, mods(), OBJ, env);
   // Frames to play: the thrown object, plus anything it releases on the way.
   const frames = Math.max(sim.path.length, ...sim.pieces.map(p => p.from + p.path.length));
   flight = { sim, obj, idx: 0, frames, reward: reward(sim.distance), done: 0 };
+  lastArc = sim.path.filter((_, i) => i % 12 === 0);
   state = 'flight';
   ui();
 }
@@ -112,7 +119,6 @@ function applyReward(r) {
   if (r.won) save.won = true;
   save.last = r.dist;
   save.day += 1;
-  wind = rollWind(save.day, T, mods());
   persist();
 }
 
@@ -120,7 +126,7 @@ function buyUpgrade(id) {
   const u = UPGRADES.find(x => x.id === id), lv = save.levels[id] || 0, cost = u.costs[lv];
   if (cost === undefined || save.coins < cost) return;
   save.coins -= cost; save.levels[id] = lv + 1;
-  if (u.stat === 'wind_bias') wind = rollWind(save.day, T, mods());
+  if (u.stat === 'wind_bias') newDay();
   persist(); renderShop();
 }
 
@@ -167,21 +173,32 @@ bar.addEventListener('click', e => {
 });
 $('play').addEventListener('click', () => { state = 'aim'; ui(); });
 
+// One line per thing met on the way, from the flight's events.
+const NOTES = { cloud: n => `Rode ${n} cloud${n > 1 ? 's' : ''}`, bird: n => `Hit ${n} bird${n > 1 ? 's' : ''}`, splash: () => 'Splash!' };
+const flightNotes = sim => {
+  const notes = Object.entries(NOTES).map(([type, text]) => { const n = sim.events.filter(e => e.type === type).length; return n ? text(n) : ''; }).filter(Boolean);
+  return notes.length ? `<p>${notes.join(' · ')}</p>` : '';
+};
+
 function showResult(r) {
   const lines = r.passed.map(l => `<p>Passed <b>${l.name}</b> <span class="gold">+${fmt(l.bonus)}</span></p>`).join('');
   $('resultCard').innerHTML = `
     <h2>${r.won ? 'You reached the sea!' : r.record ? 'New record!' : `Day ${save.day - 1}`}</h2>
     <div class="big">${r.dist.toFixed(1)} m</div>
     <p>${flight.obj.name} · ${Math.round(flight.sim.maxY)} m high · ${flight.sim.bounces} bounce${flight.sim.bounces === 1 ? '' : 's'}</p>
+    ${flightNotes(flight.sim)}
     ${flight.sim.lead >= 0 ? `<p>A <b>${flight.sim.pieces[flight.sim.lead].obj.name.toLowerCase()}</b> got furthest</p>` : ''}
     <p>Distance <span class="gold">+${fmt(r.coins)}</span></p>
     ${lines}
     ${r.won ? '<p>The whole kingdom heard that one. Keep throwing for a better record.</p>' : ''}
     <div class="actions"><button class="gold" id="toShop">Shop</button><button id="again">Throw again</button></div>`;
   $('toShop').onclick = openShop;
-  $('again').onclick = () => { state = 'aim'; resetCam(); ui(); };
+  $('again').onclick = toAim;
   state = 'result'; ui();
 }
+
+// Back to the giant for the next throw. The sky changes here, not under the result card.
+function toAim() { state = 'aim'; resetArmed = false; newDay(); resetCam(); ui(); }
 
 function openShop() { state = 'shop'; renderShop(); ui(); }
 
@@ -202,10 +219,10 @@ function renderShop() {
     <h3>Upgrades</h3>${up}<h3>Things to throw</h3>${obs}
     <div class="actions"><button id="shopDone">Throw</button></div>
     <div class="actions"><button class="reset" id="reset">${resetArmed ? 'Tap again to wipe everything' : 'Reset progress'}</button></div>`;
-  $('shopDone').onclick = () => { state = 'aim'; resetArmed = false; resetCam(); ui(); };
+  $('shopDone').onclick = toAim;
   $('reset').onclick = () => {
     if (!resetArmed) { resetArmed = true; renderShop(); return; }
-    resetArmed = false; save = fresh(); wind = rollWind(save.day, T, mods()); persist(); renderShop(); ui();
+    resetArmed = false; save = fresh(); newDay(); persist(); renderShop(); ui();
   };
   ui();
 }
@@ -247,7 +264,7 @@ const SHAPES = {
     poly([[x - 3.5, 16], [x - 0.5, 21], [x + 2.5, 16]], '#a0413c'); poly([[x + 21.5, 16], [x + 24.5, 21], [x + 27.5, 16]], '#a0413c');
     return 24;
   },
-  river(l) { rect(l.at, -0.6, 30, 0.6, l.color); return 4; },
+  river(l) { rect(l.at, -0.6, l.water, 0.6, l.color); return 4; },
   peaks(l) { const p = [[-40, 55], [0, 85], [45, 65]]; p.forEach(([o, h]) => { poly([[l.at + o - 45, 0], [l.at + o, h], [l.at + o + 45, 0]], l.color); poly([[l.at + o - 10, h - 12], [l.at + o, h], [l.at + o + 10, h - 12]], '#eef2ff'); }); return 90; },
   sea(l) { rect(l.at, -2, 1e5, 2.2, l.color); return 6; },
 };
@@ -322,6 +339,10 @@ const REMAINS = {
       ctx.fillStyle = obj.color; ctx.fill();
     }
   },
+  splash(obj, x) {
+    ctx.strokeStyle = '#dbeafe'; ctx.lineWidth = Math.max(1, 0.25 * cam.ppm);
+    for (const k of [0.6, 1.1, 1.7]) { ctx.beginPath(); ctx.ellipse(sx(x), sy(-0.1), k * obj.size * cam.ppm, k * obj.size * 0.22 * cam.ppm, 0, 0, Math.PI * 2); ctx.stroke(); }
+  },
   explode(obj, x) {
     const s = obj.size * 1.6;
     ctx.beginPath();
@@ -389,6 +410,44 @@ function drawWorld(t) {
   if (save.last && Math.abs(save.last - save.best) > 1) flag(save.last, '#22d3ee', `${fmt(save.last)} m`);
 }
 
+// Seconds of flight shown so far (0 while aiming), so birds hang where the throw will meet them.
+const flightTime = () => (flight && (state === 'flight' || state === 'result') ? flight.idx * T.dt : 0);
+
+function drawSky() {
+  for (const c of env.clouds) {
+    if (Math.abs(c.x - cam.x - W / cam.ppm / 2) > W / cam.ppm / 2 + c.w) continue;
+    for (const [dx, dy, r] of [[-0.3, -0.1, 0.4], [0, 0.12, 0.6], [0.28, -0.05, 0.45], [-0.08, -0.2, 0.4], [0.14, -0.22, 0.38]]) {
+      ctx.beginPath(); ctx.ellipse(sx(c.x + dx * c.w), sy(c.y + dy * c.h), r * 0.5 * c.w * cam.ppm, r * c.h * cam.ppm, 0, 0, Math.PI * 2); ctx.fillStyle = '#dbe6ffcc'; ctx.fill();
+    }
+  }
+  const t = flightTime();
+  for (const b of env.birds) {
+    const [x, y] = birdAt(b, t), r = b.row.r, flap = Math.sin(performance.now() * 0.012 + b.phase) * r * 0.7;
+    ctx.strokeStyle = '#ff9aa2'; ctx.lineWidth = Math.max(2 * dpr, 0.45 * cam.ppm); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(sx(x - r), sy(y + flap)); ctx.lineTo(sx(x), sy(y)); ctx.lineTo(sx(x + r), sy(y + flap)); ctx.stroke();
+  }
+}
+
+// Scout strip: a small side-on map of the next few hundred metres, so clouds and birds can be aimed for.
+let lastArc = null; // [x, y] points of the previous throw
+function drawScout() {
+  const h = T.scout_height_px * dpr, x0 = 10 * dpr, w = W - 20 * dpr, y0 = Math.max(hud.getBoundingClientRect().bottom + 8, 60) * dpr; // clear of the HUD and the menu button
+  const range = Math.max(T.scout_min_m, save.best * 1.3), top = T.scout_top_m;
+  const X = m => x0 + (m / range) * w, Y = m => y0 + h - 4 * dpr - (Math.min(m, top) / top) * (h - 8 * dpr);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x0, y0, w, h); ctx.fillStyle = '#070b18aa'; ctx.fill(); ctx.strokeStyle = '#22d3ee44'; ctx.lineWidth = dpr; ctx.stroke(); ctx.clip();
+  for (const [a, b] of env.water) { ctx.fillStyle = '#3a7bd5'; ctx.fillRect(X(a), Y(0), X(b) - X(a), 5 * dpr); }
+  if (lastArc) { ctx.strokeStyle = '#22d3ee88'; ctx.beginPath(); lastArc.forEach(([x, y], i) => (i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y)))); ctx.stroke(); }
+  ctx.fillStyle = '#dbe6ff';
+  for (const c of env.clouds) { ctx.beginPath(); ctx.ellipse(X(c.x), Y(c.y), Math.max(4 * dpr, (c.w / 2 / range) * w), 3 * dpr, 0, 0, Math.PI * 2); ctx.fill(); }
+  ctx.strokeStyle = '#ff9aa2'; ctx.lineWidth = 1.5 * dpr;
+  for (const b of env.birds) { const [bx, by] = birdAt(b, 0), x = X(bx), y = Y(by), s = 3.5 * dpr; ctx.beginPath(); ctx.moveTo(x - s, y - s * 0.7); ctx.lineTo(x, y); ctx.lineTo(x + s, y - s * 0.7); ctx.stroke(); }
+  ctx.font = `${10 * dpr}px system-ui`; ctx.textAlign = 'left'; ctx.fillStyle = '#9fb0d0';
+  for (const l of LANDMARKS) if (l.at < range) { ctx.fillRect(X(l.at), Y(0) - 5 * dpr, dpr, 6 * dpr); }
+  ctx.fillText('0 m', x0 + 4 * dpr, y0 + 12 * dpr); ctx.textAlign = 'right'; ctx.fillText(`${fmt(range)} m`, x0 + w - 4 * dpr, y0 + 12 * dpr);
+  ctx.restore();
+}
+
 function drawAim() {
   const p = state === 'charge' ? power : 0, a = (angle * Math.PI) / 180;
   const ox = 0, oy = T.release_height, len = 6 + p * 10;
@@ -431,11 +490,12 @@ function frame(t) {
   }
 
   drawWorld(t);
+  drawSky();
   const arm = state === 'flight' ? -20 : state === 'charge' ? angle + 150 - power * 40 : angle;
   drawGiant(arm);
   if (state === 'aim' || state === 'charge' || state === 'title') {
     drawObject(OBJ[save.selected], 0, T.release_height - OBJ[save.selected].size * 0.45, 0);
-    if (state !== 'title') drawAim();
+    if (state !== 'title') { drawAim(); drawScout(); }
   }
   if (flight && (state === 'flight' || state === 'result')) {
     drawPiece(flight.obj, flight.sim, flight.idx);
